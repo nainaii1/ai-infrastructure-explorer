@@ -30,16 +30,23 @@ Two parts, one page:
   market wrap. It renders from `desk.js` in four tabs (since 25 Nov 2026):
   **This week** (the issue: verdict, calls, record, squeeze, dates; no holdings
   or amounts), **Record**, **My book** (private money and lanes) and
-  **Workings** (the full memo, folded). The guide sits under **Guide**.
+  **Workings** (the full memo, folded). The guide sits under **Guide**, with a
+  What's new block on top. Since 29 Nov 2026 the page is a night-first app: a sidebar on the desk (pages with
+  keys 1-5, the issue's index, the chain's 11 layers), a tab bar and large titles on
+  the phone, search (⌘K or /), company sheets that slide up, and on This week the
+  analysts as stories (tap through), a hero card, front tiles and a Brief / Full
+  switch. The public site (no `desk.js`) shows a public This
+  week and Record from `desk-public.js`, then the Guide.
 
 ## Hard rules
 
 1. **Guide files stay five.** `index.html`, `style.css`, `app.js`, `data.js`,
    `check.py`. No frameworks, no build step, no CDN, no fetch of local files.
-   `file://` must work. The page also loads `desk.js` if present.
+   `file://` must work. The page also loads `desk.js` (private) and
+   `desk-public.js` (the public slice) if present.
 2. **`data.js` is hand-maintained and valid JSON** after the `window.DATA =`
-   prefix. Edit it directly; never generate it. (`desk.js` is the one generated
-   file, written by `desk/build.py`.)
+   prefix. Edit it directly; never generate it. (`desk.js` and `desk-public.js`
+   are the generated files, written by `desk/build.py`.)
 3. **No number without a source.** A fact, development, valuation or
    memo figure carries a URL. Prices come only from the Google Sheet snapshot.
    Say "not available" instead of estimating.
@@ -55,6 +62,11 @@ Two parts, one page:
    into a tracked file, a commit message or anything public. The operator's
    `portfolio.json` (another project) is read-only, always. Never
    commit or quote subscriber (paid) posts; `data.js` cites free sources only.
+   **One exception, since 27 Nov 2026:** `desk-public.js` is tracked and
+   published. `desk/public.py` builds it from a whitelist (no holdings, plans,
+   amounts, zones, break lines or entry prices; calls as % returns only) and
+   cuts any sentence that looks private. Widen that whitelist only when the
+   operator says so.
 7. **Curated, not exhaustive.** A company joins the guide only by sitting on a
    constraint. The accumulate list may name others; the guide does not have to.
 8. **Run `python3 check.py` (0 errors) and `python3 desk/build.py` (no ERRORS)**
@@ -72,7 +84,7 @@ Two parts, one page:
 
 | Skill | When | What |
 |---|---|---|
-| `weekly-memo` | Saturday 13:30 MYT, after the weekly usage reset at 13:00 (scheduled, always runs unless a memo was written Fri/Sat), or "run the desk" | Collect, price snapshot, read everything, check claims, write the memo (sleeves, break lines, upside and milestones on shots, voices, hunt list), update scorecard, Telegram summary led by the decision sheet. No guide edits. Mid-week by hand: warn if a list result or hyperscaler capex print is under 48h away |
+| `weekly-memo` | Saturday 13:30 MYT, after the weekly usage reset at 13:00 (scheduled, always runs unless a memo was written Fri/Sat), or "run the desk" | Collect, price snapshot, read everything, check claims, write the memo (sleeves, break lines, upside and milestones on shots, voices, hunt list), update scorecard, 2-4 sourced guide developments, refresh `desk-public.js`, commit and push those two files, Telegram summary led by the decision sheet. Mid-week by hand: warn if a list result or hyperscaler capex print is under 48h away |
 | `daily-digest` | 10:20 and 23:20 MYT daily, Saturday morning skipped (scheduled) | 60-second Telegram digest of the last ~12h: action box, by name, bulls vs sceptics, next 7 days; morning run triggers event updates |
 | `event-update` | Day after a calendar event for a listed name or a hyperscaler (triggered by the daily digest or a one-off scheduled task) | Short sourced read: confirms / mixed / breaks the call, judged against the memo's named `test`; hyperscalers get a "capex read"; may reset alert levels |
 | `log-development` | Operator shares a filing, release or post | One dated, sourced entry in `data.js` |
@@ -111,7 +123,8 @@ desk/prices.py        price snapshot from the Google Sheet -> desk/store/prices/
 desk/support.py       chart floors from the sheet's price_history tab (gid 175825543) for support-based levels
 desk/ta.py            back-tests every moving average and floor on that history: how often each held, what followed -> desk/store/ta.json (build.py runs it)
 desk/prep.py          bundle a window of posts -> desk/store/reading.md
-desk/build.py         validate memos, keep the scorecard, write desk.js
+desk/build.py         validate memos, keep the scorecard, write desk.js and desk-public.js
+desk/public.py        the public slice (whitelist + private-sentence cut) -> desk-public.js, tracked and published
 desk/send.py          send a text file to the operator's Telegram
 desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
 desk/backup.py        nightly copy of store + memos to the private backup repo

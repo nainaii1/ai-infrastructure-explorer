@@ -1,6 +1,6 @@
 ---
 name: weekly-memo
-description: Write the weekly fund-desk memo from the analysts' X posts: supply-chain picture, accumulate list, analyst board, market wrap, pushback. Updates the scorecard and the guide, sends a Telegram summary. Use when the operator says "/weekly-memo", "run the desk", "weekly memo", "weekly review", or when the scheduled weekly task fires.
+description: Write the weekly fund-desk memo from the analysts' X posts: supply-chain picture, accumulate list, analyst board, market wrap, pushback. Updates the scorecard, adds 2-4 developments to the guide, refreshes the public page (desk-public.js), sends a Telegram summary. Use when the operator says "/weekly-memo", "run the desk", "weekly memo", "weekly review", or when the scheduled weekly task fires.
 ---
 
 # Weekly desk memo
@@ -298,9 +298,23 @@ Valid JSON, this shape (`desk/build.py` validates it):
 python3 desk/build.py     # must print no ERRORS; opens/closes scorecard calls
 ```
 
-The memo no longer edits the guide (operator's choice, 11 Nov 2026): `data.js`
-changes only when he asks, through the `log-development` skill. After the
-build, read `desk/store/decision.txt` and run `python3 desk/sync_theses.py`
+**Feed the guide (since 27 Nov 2026, operator's choice).** Add 2-4 of the
+week's biggest dated developments to `data.js`, newest first, following the
+`log-development` rules: read the primary source (company release, SEC filing,
+regulator, a named press report), never a subscriber post, and no prices. Add a
+company fact when a number matters going forward, and bump `meta.updated`.
+Then `python3 check.py` must show 0 errors. A quiet week may add none; say so.
+
+**The public page.** `build.py` also writes `desk-public.js`, the public slice
+of the issue (`desk/public.py`): headline, picture, board, voices, market,
+pushback, dates and the record as % returns. Names you hold or plan, zones,
+levels, entry prices and money never go in. A sentence that mentions a zone,
+a break line, a freeze, the pots or "your holding" is cut out and printed as
+`WARNING: left off the public page`. Read those lines: if a cut leaves the
+public headline or picture thin, write those parts so the market reading
+stands on its own and keep the desk's own rules in `flags` and the calls.
+
+After the build, read `desk/store/decision.txt` and run `python3 desk/sync_theses.py`
 (a dry run: it prints which of his dashboard's level numbers differ from the
 desk's). In a session with the operator, show him the list and run it with
 `--write` only on his yes; in a scheduled run, put the list in the Telegram
@@ -358,10 +372,14 @@ holds holdings and levels. If the Artifact tool is not available in this run,
 say so at the top of the Telegram note and carry on. Add the link to the
 Telegram summary's last line ("Phone: <url>").
 
-## 6. Commit
+## 6. Commit and push (public files only)
 
-Nothing to commit: the memo, the store and `desk.js` are gitignored because
-the repo is public, and the memo no longer edits `data.js`.
+Commit only `data.js` and `desk-public.js`, as `weekly: memo <date> public
+note and guide`, and push to `main` (GitHub Pages updates in a minute or two).
+Before committing, check `git diff --stat` lists nothing else, and grep both
+files for RM amounts, "zone" and the tickers in `desk/store/holdings.json`:
+none may appear. Everything else (memo, store, `desk.js`) is gitignored and
+stays on this Mac.
 
 ## Rules
 

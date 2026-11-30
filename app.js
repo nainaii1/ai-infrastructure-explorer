@@ -1,5 +1,5 @@
 // AI Infrastructure Explorer — all page logic. Reads window.DATA (data.js) and
-// window.DESK (desk.js), renders four views (desk, map, narratives, timeline) and a company drawer. Hash-routed so
+// window.DESK (desk.js, private) or window.DESK_PUBLIC (desk-public.js, the public slice), renders the desk and guide views and a company drawer. Hash-routed so
 // every company and narrative has a link that works from file://.
 (function () {
   'use strict';
@@ -145,6 +145,7 @@
   // Reveal on scroll and draw price lines in as they come into view. Everything is visible without JS motion.
   let revealIO = null, drawIO = null;
   function motion(root) {
+    countUp(root);
     if (REDUCED || !('IntersectionObserver' in window)) return;
     if (revealIO) revealIO.disconnect(); if (drawIO) drawIO.disconnect();
     revealIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); revealIO.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
@@ -160,6 +161,17 @@
       setTimeout(() => { p.style.strokeDasharray = ''; p.style.strokeDashoffset = ''; p.style.transition = ''; }, 1500);
     }), { threshold: 0.2 });
     root.querySelectorAll('svg path.pl, svg path.cl').forEach(p => drawIO.observe(p));
+  }
+  // Top of the guide: the latest logged developments and, when a weekly note exists, its opening line.
+  function whatsNew() {
+    const latest = devs.filter(d => d.date <= today).slice(0, 4);
+    if (!latest.length) return '';
+    const note = window.DESK && DESK.memos && DESK.memos.length ? { date: DESK.memos[0].date, line: (DESK.memos[0].picture.now || [])[0] }
+      : window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length ? { date: DESK_PUBLIC.issues[0].date, line: DESK_PUBLIC.issues[0].now[0] } : null;
+    return `<section class="whatsnew"><div class="wn-head"><h2>What's new</h2><a href="#timeline">Full timeline →</a></div>
+      ${note && note.line ? `<p class="wn-note"><span class="wn-tag">Weekly note · ${fmtDate(note.date)}</span> ${lead(note.line)} <a href="#week">Read the note →</a></p>` : ''}
+      <ul class="wn-list">${latest.map(d => `<li><time>${fmtDate(d.date).replace(/ \d{4}$/, '')}</time><div><button class="wn-t" data-dev="${devs.indexOf(d)}">${esc(d.title)}</button>
+        <span class="wn-co">${d.companies.map(t => byTicker[t]).filter(Boolean).slice(0, 3).map(c => esc(c.listed === false ? c.name : c.ticker)).join(' · ')}</span></div></li>`).join('')}</ul></section>`;
   }
   function renderMap(q) {
     const stats = {}; let max = 1;
@@ -186,7 +198,7 @@
         <p class="layer-watch"><b>Watch:</b> ${esc(l.watch)}</p>
       </section>`);
     });
-    $('#map').innerHTML = bar + flow + strip + (out.join('') || '<p class="empty">No company matches.</p>');
+    $('#map').innerHTML = (q ? '' : whatsNew()) + bar + flow + strip + (out.join('') || '<p class="empty">No company matches.</p>');
     motion($('#map'));
   }
 
@@ -826,7 +838,7 @@
   const isMine = (m, t) => m.accumulate.some(a => a.ticker === t && !isCall(a) && !isWatch(a));
   function closeOn(t, d) { let v = null; for (const [hd, hv] of (HIST[t] || [])) { if (hd > d) break; v = hv; } return v; }
   // "The binding constraint has not moved: memory ... are short." -> lead in bold, the rest plain.
-  function lead(p) { const x = /^(.{12,}?[.:])\s+(.+)$/.exec(p); return x ? `<b>${esc(x[1])}</b> ${esc(x[2])}` : esc(p); }
+  function lead(p) { const x = /^(.{12,}?[.:])\s+(.+)$/.exec(p); return x ? `<b>${esc(x[1])}</b> <span class="rest">${esc(x[2])}</span>` : esc(p); }
   function money(v, cur) { return v == null ? '—' : `${num(v)} <small>${esc(cur || '')}</small>`; }
 
   // The record in three numbers: calls ahead of the benchmark, average gap, timing setups that passed the lab.
@@ -938,17 +950,21 @@
       return `<a class="sq" href="#map" data-layer="${esc(l.id)}"><b>${esc(l.name)}</b><em>${esc(what)}</em>${why ? `<span>${esc(why)}</span>` : ''}<small>${layers[l.id].map(a => esc(a.name.split(' (')[0])).join(' · ')}</small></a>`;
     }).join('');
 
+    const chainP = chainHero(calls.concat(watch).map(a => a.ticker), 'listed names');
     el.innerHTML = `<article class="issue">
-      <header class="pg-head"><div class="memo-meta">Weekly note · ${fmtDate(m.date)} · posts ${fmtDate(m.window.from)} to ${fmtDate(m.window.to)} ${issuePick('issue-pick')}</div>
+      <header class="lt-head"><p class="lt-eyebrow">Week ${isoWeek(m.date)} · ${fmtDate(m.date)}${latest ? '' : ' · past issue'}</p><h1 class="lt">This week</h1></header>
+      ${storiesRow(m)}
+      <header class="pg-head hero"><div class="memo-meta">Weekly note · ${fmtDate(m.date)} · posts ${fmtDate(m.window.from)} to ${fmtDate(m.window.to)} ${issuePick('issue-pick')}</div>
         <p class="kicker"><span class="n">1</span>The verdict</p>
         <h1 class="verdict">${v || esc(m.headline)}</h1>
         ${v ? `<p class="dek">${esc(m.headline)}</p>` : ''}
         ${td ? `<p class="tide-line"><span class="pill-dot t-${esc(td.state)}"><i></i>${esc(td.rule || '')}</span> <span class="muted small">${esc(td.text || '')}</span></p>` : ''}
         ${since.length ? `<div class="since"><b>Since this issue</b><ul>${since.map(e => `<li><time>${fmtDate(e.date)}</time> <span class="tkr">${esc(shortT(e.ticker))}</span> <span class="vpill ver-${esc(e.verdict)}">${VER[e.verdict] || esc(e.verdict)}</span> ${esc(e.headline)}</li>`).join('')}</ul></div>` : ''}
       </header>
+      ${chainP ? `<div class="chain-card"><span class="t-lab">Where the calls sit on the chain</span>${chainP}</div>` : ''}
 
-      <section class="isec"><h2><span class="n">2</span>What changed</h2>
-        <ul class="wlist">${m.picture.now.map(p => `<li>${lead(p)}</li>`).join('')}</ul></section>
+      <section class="isec flat"><h2><span class="n">2</span>What changed</h2>
+        <div class="xcards">${m.picture.now.map((p, i) => `<div class="xcard"><span class="xc-n">${String(i + 1).padStart(2, '0')}<small> / ${m.picture.now.length}</small></span><p>${lead(p)}</p></div>`).join('')}</div></section>
 
       <section class="isec" id="w-calls"><h2><span class="n">3</span>The calls</h2>
         <p class="sec-note">${calls.length} name${calls.length === 1 ? '' : 's'}, at most five. ${latest ? `States are live at ${esc(fmtMYT(K.pricesAsOf))}; the case is the issue's.` : 'As written that week.'} Each one says what would prove it wrong.</p>
@@ -1006,6 +1022,273 @@
     motion(el);
   }
 
+  // ---------- hero visual: this issue's names placed on the chain, light running down the links ----------
+  function chainHero(tickers, noun) {
+    noun = noun || 'names';
+    const at = {}, seen = new Set();
+    tickers.forEach(t => {
+      const c = byTicker[t], l = c && byLayer[c.layer];
+      if (!l || seen.has(t)) return; seen.add(t);
+      (at[l.id] = at[l.id] || []).push(c);
+    });
+    if (seen.size < 2) return '';
+    const STAGES = [['demand', 'Demand', 'who pays for compute'], ['compute', 'Compute', 'the chips and the boxes'], ['supply', 'Supply', 'what those are built from']];
+    const per = {}; STAGES.forEach(([st]) => { per[st] = D.layers.filter(l => l.stage === st).reduce((k, l) => k + (at[l.id] || []).length, 0); });
+    const total = seen.size, top = STAGES.slice().sort((a, b) => per[b[0]] - per[a[0]])[0];
+    const topLayer = D.layers.filter(l => (at[l.id] || []).length >= 2).sort((a, b) => at[b.id].length - at[a.id].length)[0];
+    const said = per[top[0]] === total ? `All ${total} ${noun} sit in ${top[1]}` : per[top[0]] * 2 > total ? `Most ${noun} sit in ${top[1]} (${per[top[0]]} of ${total})` : `The ${total} ${noun} are spread along the chain`;
+    const note = `<p class="chain-note"><b>${said}</b>${topLayer ? `, ${per[top[0]] === total || per[top[0]] * 2 > total ? 'mostly' : 'most in'} ${esc(topLayer.name)} (${at[topLayer.id].length})` : ''}. Money flows left to right: buyers pay for chips, chips need the parts on the right.</p>`;
+    const col = ([st, name, what]) => `<div class="ch-col" data-stage="${st}"><span class="ch-st"><i></i>${name}<small>${what}</small></span>
+      ${D.layers.filter(l => l.stage === st).map(l => { const cs = at[l.id] || []; return `<div class="ch-layer${cs.length ? '' : ' empty'}"><span class="ch-ln">${esc(l.name)}</span>${cs.map(c => `<button class="ch-name" data-t="${esc(c.ticker)}" title="${esc(c.name)}"><b>${esc(c.listed === false ? c.name : shortT(c.ticker))}</b></button>`).join('')}</div>`; }).join('')}</div>`;
+    const link = k => `<div class="ch-link" aria-hidden="true"><i style="--d:${k * 0.45}s"></i><i style="--d:${k * 0.45 + 1.5}s"></i></div>`;
+    return `<div class="chain-wrap">${note}<div class="chain" role="group" aria-label="Where these ${noun} sit on the chain">${col(STAGES[0])}${link(0)}${col(STAGES[1])}${link(1)}${col(STAGES[2])}</div></div>`;
+  }
+  // The record's figures count up once when they come into view (still under reduced motion).
+  function countUp(root) {
+    if (REDUCED || !('IntersectionObserver' in window)) return;
+    root.querySelectorAll('.bignums b').forEach(b => {
+      const m = /^([−+-]?)(\d+(?:\.\d+)?)$/.exec(b.textContent.trim());
+      if (!m) return;
+      const sign = m[1], end = parseFloat(m[2]), dec = (m[2].split('.')[1] || '').length;
+      b.textContent = sign + (0).toFixed(dec);
+      const io = new IntersectionObserver(es => {
+        if (!es[0].isIntersecting) return; io.disconnect();
+        const t0 = performance.now(), dur = 1100;
+        const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+          b.textContent = sign + (end * e).toFixed(dec); if (k < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      }, { threshold: 0.6 });
+      io.observe(b);
+    });
+  }
+
+  // ---------- public desk (desk-public.js, the whitelisted slice desk/public.py writes) ----------
+  // The public site has no desk.js. It shows the weekly note and the record from window.DESK_PUBLIC:
+  // no holdings, amounts, zones or entry prices ever reach this file.
+  const P = (!K && window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length) ? DESK_PUBLIC : null;
+  let pubIdx = 0;
+  function pubStats() {
+    const rows = (P.record || []).map(c => Object.assign({ edge: c.ret - c.benchRet }, c));
+    return { rows, n: rows.length, ahead: rows.filter(r => r.edge > 0).length,
+      avg: rows.length ? rows.reduce((s, r) => s + r.edge, 0) / rows.length : null };
+  }
+  function pubBig(st) {
+    return `<div class="bignums">
+      <div><b class="serif">${st.ahead} of ${st.n}</b><span>calls ahead of ${esc(P.bench)}</span></div>
+      <div><b class="serif ${st.avg >= 0 ? 'up' : 'dn'}">${sgn(st.avg)}</b><span>points ${st.avg >= 0 ? 'ahead of' : 'behind'} ${esc(P.bench)}, on average</span></div>
+    </div>`;
+  }
+  function pubTable(rows) {
+    return `<div class="scroll"><table class="rec"><thead><tr><th>Call</th><th class="op">Opened</th><th class="r">Call</th><th class="r">${esc(P.bench)}</th><th class="r">Ahead / behind</th><th>Status</th></tr></thead><tbody>
+      ${rows.slice().sort((a, b) => b.opened.localeCompare(a.opened)).map(c => `<tr><td><a href="#c/${encodeURIComponent(c.ticker)}">${esc((byTicker[c.ticker] ? byTicker[c.ticker].name : c.name || c.ticker).split(' (')[0])}</a>${c.split ? '<sup title="adjusted for a share split">s</sup>' : ''}</td><td class="num op">${fmtDate(c.opened)}</td>
+        <td class="num r ${c.ret >= 0 ? 'up' : 'dn'}">${sgn(c.ret)}%</td><td class="num r">${sgn(c.benchRet)}%</td><td class="num r ${c.edge > 0 ? 'up' : 'dn'}">${sgn(c.edge)}</td>
+        <td>${c.closed ? 'closed ' + fmtDate(c.closed) : 'open'}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  function pubTick(t) { return byTicker[t] ? chip(byTicker[t], true) : `<span class="tkr">${esc(shortT(t))}</span>`; }
+  const STANCE_W = { bull: 'bull', bear: 'bear', mixed: 'mixed' };
+  // Bulls against bears as a tug-of-war: bears pull left, bulls right, the knot sits at the balance.
+  function initials(h) { const w = String(h || '?').replace(/^@/, '').split(/[_\d]+|(?=[A-Z][a-z])/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); }
+  function pubBoard(m) {
+    if (!m.board.length) return '<p class="muted">No stances this week.</p>';
+    return `<div class="tug">${m.board.map(b => {
+      const bu = b.views.filter(v => v.stance === 'bull'), be = b.views.filter(v => v.stance === 'bear'), mx = b.views.filter(v => v.stance !== 'bull' && v.stance !== 'bear');
+      const n = b.views.length || 1, knot = 50 + 28 * (bu.length - be.length) / n;
+      const dot = (v, x) => `<a class="tg-dot ${esc(STANCE_W[v.stance] || 'mixed')}" style="left:${x}%" href="${esc(v.url || '#')}" target="_blank" rel="noopener" title="@${esc(v.handle)}: ${esc(v.note || '')}">${esc(initials(v.handle))}</a>`;
+      const dots = be.map((v, i) => dot(v, 6 + i * 9)).concat(bu.map((v, i) => dot(v, 94 - i * 9))).concat(mx.map((v, i) => dot(v, 44 + i * 12)));
+      const lean = bu.length > be.length ? 'Bulls ahead' : be.length > bu.length ? 'Bears ahead' : 'Split';
+      return `<details class="tg-row"><summary>
+          <span class="tg-name">${pubTick(b.ticker)}</span>
+          <span class="tg-track" aria-label="${bu.length} bull, ${be.length} bear, ${mx.length} mixed"><i class="tg-rope"></i><i class="tg-knot" style="left:${knot.toFixed(1)}%"></i>${dots.join('')}</span>
+          <span class="tg-score"><b class="up">${bu.length}▲</b> <b class="dn">${be.length}▼</b><em>${lean}</em></span>
+        </summary>
+        <div class="tg-body">${b.read ? `<p class="tg-read">${esc(b.read)}</p>` : ''}
+          <ul>${b.views.map(v => `<li><a class="st ${esc(STANCE_W[v.stance] || 'mixed')}" href="${esc(v.url || '#')}" target="_blank" rel="noopener">${STANCE[v.stance] || esc(v.stance)}</a> ${who(v.handle)} ${esc(v.note || '')}</li>`).join('')}</ul></div>
+      </details>`;
+    }).join('')}</div>`;
+  }
+  // Skim shows the lead line of everything; Read shows it all. Remembered per browser.
+  let mode = 'read';
+  try { mode = localStorage.getItem('aie-mode') || 'read'; } catch (e) { /* default */ }
+  function modeSwitch() {
+    return `<div class="mode" role="group" aria-label="Reading mode"><button data-mode="skim" class="${mode === 'skim' ? 'on' : ''}" aria-pressed="${mode === 'skim'}">Skim<small>60 sec</small></button><button data-mode="read" class="${mode === 'read' ? 'on' : ''}" aria-pressed="${mode === 'read'}">Read<small>full</small></button></div>`;
+  }
+  function daysTo(iso) { return Math.round((Date.parse(iso + 'T00:00:00+08:00') - Date.parse(todayMYT + 'T00:00:00+08:00')) / 864e5); }
+  // Analysts appear as cursor tags, like collaborators' cursors on a shared canvas. One colour per handle, stable.
+  const TAGC = ['#ff7a45', '#34d399', '#7b6cff', '#ffb547', '#ff5fa2', '#2fd4d0', '#d4ff3a', '#5aa9ff'];
+  function hueOf(h) { let k = 0; String(h).split('').forEach(ch => { k = (k * 31 + ch.charCodeAt(0)) >>> 0; }); return TAGC[k % TAGC.length]; }
+  function who(h) { return `<span class="ctag" style="--c:${hueOf(h)}">${esc(h)}</span>`; }
+  function isoWeek(iso) { const d = new Date(iso + 'T00:00:00Z'); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day + 3); const y = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return 1 + Math.round(((d - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7); }
+
+  // ---------- the app, 29 Nov 2026: analysts as stories ----------
+  // A row of circles at the top of This week, one per analyst. The ring shows their stances
+  // (green bull, amber mixed, red bear) and greys out once read. Tap for a full-screen card:
+  // tap right or left to move, hold to pause, swipe down or Esc to close.
+  let STORY = [], storyDate = '', svIdx = 0, svPress = 0, svY0 = null;
+  function storyList(m) {
+    const by = {};
+    (m.board || []).forEach(b => (b.views || []).forEach(v => { (by[v.handle] = by[v.handle] || []).push({ t: b.ticker, stance: v.stance, note: v.note, url: v.url }); }));
+    const out = [], seen = new Set();
+    (m.voices || []).forEach(v => { if (!v.handle || seen.has(v.handle)) return; seen.add(v.handle); out.push({ h: v.handle, doing: v.doing, note: v.note, change: v.change, url: v.url, calls: by[v.handle] || [] }); });
+    Object.keys(by).forEach(h => { if (!seen.has(h)) { seen.add(h); out.push({ h, calls: by[h] }); } });
+    const quiet = s => !s.calls.length && /quiet/i.test(s.doing || '');
+    return out.filter(s => s.note || s.calls.length).sort((a, b) => quiet(a) - quiet(b) || b.calls.length - a.calls.length);
+  }
+  function seenSet() { try { return new Set(JSON.parse(localStorage.getItem('aie-seen-' + storyDate) || '[]')); } catch (e) { return new Set(); } }
+  function markSeen(h) { const x = seenSet(); x.add(h); try { localStorage.setItem('aie-seen-' + storyDate, JSON.stringify([...x])); } catch (e) { /* not kept */ } }
+  function ringOf(calls) {
+    const n = calls.length; if (!n) return '';
+    const bu = calls.filter(c => c.stance === 'bull').length, be = calls.filter(c => c.stance === 'bear').length;
+    return `;--ring:conic-gradient(var(--bull) 0 ${(bu / n * 100).toFixed(1)}%, var(--mixed) 0 ${((n - be) / n * 100).toFixed(1)}%, var(--bear) 0 100%)`;
+  }
+  function storiesRow(m) {
+    STORY = storyList(m); storyDate = m.date;
+    if (!STORY.length) return '';
+    const seen = seenSet();
+    return `<div class="stories" aria-label="This week's analysts, as stories">${STORY.map((s, i) => `<button class="st-av${seen.has(s.h) ? ' seen' : ''}" data-story="${i}" style="--c:${hueOf(s.h)}${ringOf(s.calls)}" aria-label="@${esc(s.h)}: open their week"><span class="av"><i>${esc(initials(s.h))}</i></span><small>${esc(s.h)}</small></button>`).join('')}</div>`;
+  }
+  function storyOpen(i) {
+    let el = $('#story');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'story'; el.className = 'story';
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', "The analysts' week");
+      document.body.appendChild(el);
+      el.addEventListener('pointerdown', e => { svPress = Date.now(); svY0 = e.clientY; el.classList.add('paused'); });
+      el.addEventListener('pointermove', e => { if (svY0 == null) return; const dy = Math.max(0, e.clientY - svY0); el.style.setProperty('--dy', dy + 'px'); });
+      const up = e => { el.classList.remove('paused'); if (svY0 == null) return; const dy = e.clientY - svY0; svY0 = null; el.style.setProperty('--dy', '0px'); if (dy > 90) { svPress = 0; storyClose(); } };
+      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      el.addEventListener('click', e => {
+        if (e.target.closest('a')) return;
+        if (e.target.closest('[data-sv-close]')) { storyClose(); return; }
+        const nv = e.target.closest('[data-sv]');
+        if (nv && Date.now() - svPress < 350) storyShow(svIdx + (+nv.dataset.sv));
+      });
+    }
+    el.hidden = false; document.body.classList.add('story-on'); storyShow(i);
+  }
+  function storyShow(i) {
+    const el = $('#story');
+    if (i < 0) i = 0;
+    if (i >= STORY.length) { storyClose(); return; }
+    svIdx = i; const s = STORY[i]; markSeen(s.h);
+    el.style.setProperty('--c', hueOf(s.h));
+    el.innerHTML = `<div class="sv-card">
+      <div class="sv-bars">${STORY.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"><b></b></i>`).join('')}</div>
+      <header class="sv-head"><span class="av" style="--c:${hueOf(s.h)}${ringOf(s.calls)}"><i>${esc(initials(s.h))}</i></span><span class="sv-who"><b>@${esc(s.h)}</b><small>${s.doing ? esc(s.doing) + ' · ' : ''}${i + 1} of ${STORY.length}</small></span><button class="sv-x" data-sv-close aria-label="Close">×</button></header>
+      <div class="sv-body">
+        ${s.note ? `<p class="sv-note">${esc(s.note)}</p>` : ''}
+        ${s.change && s.change.text ? `<p class="sv-chg"><b>Changed ${s.change.date ? fmtDate(s.change.date) : ''}</b> ${esc(s.change.text)}</p>` : ''}
+        ${s.calls.length ? `<ul class="sv-calls">${s.calls.map(c => `<li><span class="sv-t">${esc(shortT(c.t))}</span><span class="st ${esc(STANCE_W[c.stance] || 'mixed')}">${STANCE[c.stance] || esc(c.stance)}</span><p>${esc(c.note || '')}</p></li>`).join('')}</ul>` : ''}
+      </div>
+      <footer class="sv-foot">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Open the post ↗</a>` : '<span></span>'}<span class="sv-hint">Tap to move · hold to pause</span></footer>
+    </div>
+    <button class="sv-nav prev" data-sv="-1" aria-label="Previous analyst"></button><button class="sv-nav next" data-sv="1" aria-label="Next analyst"></button>`;
+    const bar = el.querySelector('.sv-bars i.on b');
+    if (bar && !REDUCED) bar.addEventListener('animationend', () => { if (!el.hidden && svIdx === i) storyShow(i + 1); });
+  }
+  function storyClose() {
+    const el = $('#story'); if (!el || el.hidden) return;
+    el.hidden = true; document.body.classList.remove('story-on');
+    const seen = seenSet();
+    document.querySelectorAll('.st-av').forEach(b => { const s = STORY[+b.dataset.story]; if (s) b.classList.toggle('seen', seen.has(s.h)); });
+  }
+  document.addEventListener('keydown', e => {
+    const el = $('#story'); if (!el || el.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); storyClose(); }
+    else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); storyShow(svIdx + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); storyShow(svIdx - 1); }
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-story]'); if (!b || e.target.closest('a')) return;
+    e.preventDefault(); storyOpen(+b.dataset.story);
+  });
+
+  // ---------- the app: the front tiles ----------
+  function ringTile(ahead, n) {
+    const p = n ? ahead / n : 0;
+    return `<span class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rg-b" cx="22" cy="22" r="18"/><circle class="rg-f" cx="22" cy="22" r="18" stroke-dasharray="${(p * 113.1).toFixed(1)} 113.1"/></svg><b>${ahead}<small>/${n}</small></b></span>`;
+  }
+  function calPage(iso) { return `<span class="calpg"><small>${MONTHS[+iso.slice(5, 7) - 1]}</small><b>${+iso.slice(8, 10)}</b></span>`; }
+  function renderPubWeek() {
+    const el = $('#week');
+    const m = P.issues[Math.min(pubIdx, P.issues.length - 1)], latest = pubIdx === 0;
+    const mk = m.market || {}, st = pubStats();
+    const from = latest ? todayMYT : m.date;
+    const cal = (mk.calendar || []).filter(x => x.date >= from).sort((a, b) => a.date.localeCompare(b.date));
+    const voices = (m.voices || []).filter(v => v.note);
+    const chain = chainHero(m.board.map(b => b.ticker).concat((mk.movers || []).map(x => x.ticker)));
+    const all = m.board.flatMap(b => b.views), nb = all.filter(v => v.stance === 'bull').length, ns = all.filter(v => v.stance === 'bear').length, nm = all.length - nb - ns;
+    const hot = m.board.map(b => ({ t: b.ticker, bu: b.views.filter(v => v.stance === 'bull').length, be: b.views.filter(v => v.stance === 'bear').length })).filter(x => x.bu && x.be).sort((a, b) => (b.bu + b.be) - (a.bu + a.be))[0];
+    const nxt = cal[0], dn = nxt ? daysTo(nxt.date) : null;
+    const other = (m.pushback || [])[0], otherLine = other ? (other.match(/^.+?[.!?](?=\s|$)/) || [other])[0] : '';
+    const handles = new Set(all.map(v => v.handle).concat(voices.map(v => v.handle)));
+    let n = 0; const N = () => `<span class="n">${String(++n).padStart(2, '0')}</span>`;
+    el.innerHTML = `<article class="issue ${mode === 'skim' ? 'skim' : ''}">
+      <header class="lt-head"><p class="lt-eyebrow">Week ${isoWeek(m.date)} · ${fmtDate(m.date)}${latest ? '' : ' · past issue'}</p><h1 class="lt">This week</h1></header>
+      ${storiesRow(m)}
+      <section class="hero" aria-label="This week's read">
+        <div class="hero-top"><span class="status" id="read-status"><i></i><em>reading the week</em></span><span class="hero-wk">W${isoWeek(m.date)}</span></div>
+        <h2 class="verdict">${m.headline ? lead(m.headline) : 'This week on the AI supply chain.'}</h2>
+        <p class="hero-meta">${m.window ? `Posts ${fmtDate(m.window.from).replace(/ \d{4}$/, '')} to ${fmtDate(m.window.to)} · ` : ''}${handles.size} analysts · ${m.board.length} names</p>
+        <p class="hero-dek">Analysts on X who follow the AI hardware chain, sceptics included, read and argued with. Every figure links to its source. Research, not advice.</p>
+      </section>
+      <div class="bento">
+        <a class="tile t-rec" href="#record"><span class="t-lab">Record</span>${st.n ? ringTile(st.ahead, st.n) : '<b class="t-big">—</b>'}<span class="t-cap">calls ahead of ${esc(P.bench)}</span>${st.n ? `<span class="t-sub ${st.avg >= 0 ? 'up' : 'dn'}">${sgn(st.avg)} pts on average</span>` : ''}</a>
+        <a class="tile t-cal" href="#" data-jump="sec-cal"><span class="t-lab">Next date</span>${nxt ? `${calPage(nxt.date)}<span class="t-cap">${dn <= 0 ? 'Today' : dn === 1 ? 'Tomorrow' : 'In ' + dn + ' days'}${nxt.ticker ? ' · <b>' + esc(shortT(nxt.ticker)) + '</b>' : ''}</span><span class="t-sub clamp">${esc(nxt.event)}</span>` : '<b class="t-big">—</b><span class="t-cap">Nothing dated ahead</span>'}</a>
+        <a class="tile t-bal" href="#" data-jump="sec-board"><span class="t-lab">Bulls and bears</span>
+          <span class="bal-big"><span><b class="up">${nb}</b>bull</span><span><b>${nm}</b>mixed</span><span><b class="dn">${ns}</b>bear</span></span>
+          <span class="bal"><i class="up" style="flex:${nb}"></i><i class="mx" style="flex:${nm}"></i><i class="dn" style="flex:${ns}"></i></span>
+          ${hot ? `<span class="t-sub">Most fought over: <b>${esc(shortT(hot.t))}</b>, ${hot.bu} to ${hot.be}</span>` : ''}</a>
+        ${otherLine ? `<a class="tile t-quote" href="#" data-jump="sec-other"><span class="t-lab">The other side</span><q>${esc(otherLine)}</q></a>` : ''}
+      </div>
+      ${chain ? `<div class="chain-card"><span class="t-lab">Where this week's names sit on the chain</span>${chain}</div>` : ''}
+      ${m.now.length ? `<section class="isec flat" id="sec-changed"><h2>${N()}What changed</h2><div class="xcards">${m.now.map((p, i) => `<div class="xcard"><span class="xc-n">${String(i + 1).padStart(2, '0')}<small> / ${m.now.length}</small></span><p>${lead(p)}</p></div>`).join('')}</div></section>` : ''}
+      <section class="isec" id="sec-board"><h2>${N()}Bulls against bears</h2>
+        <p class="sec-note">Each name is a tug-of-war: bears pull left, bulls pull right, the knot shows who is ahead. Open a row for every view; tap a dot for the post.</p>${pubBoard(m)}</section>
+      ${voices.length ? `<section class="isec voices" id="sec-voices"><h2>${N()}What the analysts are doing</h2>
+        <p class="sec-note">Positioning and changes of mind matter more than any single post.</p>
+        <div class="vgrid">${voices.map(v => `<div class="vcard" data-story="${STORY.findIndex(x => x.h === v.handle)}" style="--c:${hueOf(v.handle)}"><div class="v-top"><span class="av sm"><i>${esc(initials(v.handle))}</i></span>${who(v.handle)}${v.doing ? `<span class="pill">${esc(v.doing)}</span>` : ''}</div><p>${esc(v.note)}</p>${v.change ? `<p class="v-chg">Changed ${fmtDate(v.change.date)}: ${esc(v.change.text)}.</p>` : ''}${v.url ? link(v.url, 'post') : ''}</div>`).join('')}</div></section>` : ''}
+      ${(mk.summary || []).length || (mk.movers || []).length ? `<section class="isec" id="sec-market"><h2>${N()}Market wrap</h2>${paras(mk.summary)}
+        ${(mk.movers || []).length ? `<div class="movers-g">${mk.movers.map(x => `<div class="mv"><span class="mv-t">${pubTick(x.ticker)}</span><b class="${x.chg1w >= 0 ? 'up' : 'dn'}">${x.chg1w == null ? '—' : (x.chg1w >= 0 ? '+' : '−') + Math.abs(x.chg1w).toFixed(1) + '%'}</b><p>${esc(x.why || '')} ${link(x.source)}</p></div>`).join('')}</div>` : ''}
+        ${(mk.positioning || []).length ? `<h4 class="sub">Positioning</h4><ul class="devlist">${mk.positioning.map(x => `<li>${esc(x.text)} ${link(x.source)}</li>`).join('')}</ul>` : ''}</section>` : ''}
+      ${(m.pushback || []).length ? `<section class="isec pushback" id="sec-other"><h2>${N()}The other side</h2><p class="sec-note">The roster leans bullish. This is the case against it, written to be believed.</p>${paras(m.pushback)}</section>` : ''}
+      <section class="isec" id="sec-cal"><h2>${N()}Coming up</h2>
+        ${m.next.length ? `<ul class="wlist next-p">${m.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>` : ''}
+        ${cal.length ? `<ol class="cal-line">${cal.slice(0, 8).map(x => { const d = daysTo(x.date); return `<li><span class="cl-d">${fmtDate(x.date).replace(/ \d{4}$/, '')}<small>${latest ? (d <= 0 ? 'today' : 'in ' + d + 'd') : ''}</small></span><span class="cl-e">${x.ticker ? `<b class="tkr">${esc(shortT(x.ticker))}</b> ` : ''}${esc(x.event)} ${link(x.source, 'source')}</span></li>`; }).join('')}</ol>` : '<p class="muted small">Nothing dated after this issue.</p>'}</section>
+      <section class="isec rec-sec" id="sec-record"><h2>${N()}The record, losses included</h2>
+        <p class="sec-note">Every call the desk has made, marked against ${esc(P.bench)}${P.pricesAsOf ? ` at ${esc(fmtMYT(P.pricesAsOf))}` : ''}.</p>
+        ${st.n ? pubBig(st) + pubTable(st.rows) : '<p class="muted">No calls yet.</p>'}
+        <a class="sh-more" href="#record">The full record, with each analyst's →</a></section>
+      <footer class="issue-foot">Research support, not advice. Prices from a dated sheet snapshot; every other figure links to its source.</footer>
+    </article>`;
+    motion(el);
+    // the one delight: the desk "reads" the week, then says what it read
+    const sEl = $('#read-status');
+    if (sEl) setTimeout(() => { sEl.classList.add('done'); sEl.querySelector('em').textContent = `read · ${handles.size} analysts · ${m.board.length} names`; }, REDUCED ? 0 : 1500);
+  }
+  function renderPubRecord() {
+    const el = $('#record'), st = pubStats();
+    const A = (P.analysts || []).filter(a => a.scored).sort((a, b) => (b.avgEdge || 0) - (a.avgEdge || 0));
+    el.innerHTML = `<header class="pg-head"><p class="kicker">The record${P.pricesAsOf ? ` · marked at ${esc(fmtMYT(P.pricesAsOf))}` : ''}</p>
+        <h1>Every call, <strong>losses included.</strong></h1>
+        <p class="dek">${st.n} call${st.n === 1 ? '' : 's'}, each marked against ${esc(P.bench)} from the day it opened. A record you can check is the reason to read the rest.</p></header>
+      ${st.n ? pubBig(st) : ''}
+      <section class="isec"><h2>The scorecard</h2>${st.n ? pubTable(st.rows) : '<p class="muted">No calls yet.</p>'}</section>
+      ${A.length ? `<section class="isec"><h2>The analysts' own record</h2>
+        <p class="sec-note">Every stance an analyst took on a name, scored against ${esc(P.bench)} since they took it. A bear call scores when the stock lags. Edge is in points.</p>
+        <div class="scroll"><table class="rec"><thead><tr><th>Analyst</th><th class="r">Stances</th><th class="r">Scored</th><th class="r">Hit rate</th><th class="r">Avg edge</th></tr></thead><tbody>
+        ${A.map(a => `<tr><td>${who(a.handle)}${a.name ? ` <span class="muted small">${esc(a.name)}</span>` : ''}</td><td class="num r">${a.calls}</td><td class="num r">${a.scored}</td><td class="num r">${a.hitRate == null ? '—' : a.hitRate + '%'}</td><td class="num r ${a.avgEdge >= 0 ? 'up' : 'dn'}">${sgn(a.avgEdge)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+    motion(el);
+  }
+  // In the company drawer on the public site: what the analysts said about this name in the latest note.
+  function pubBlock(t) {
+    if (!P) return '';
+    const m = P.issues[0], b = m.board.find(x => x.ticker === t);
+    if (!b) return '';
+    return `<section class="desk-block"><div class="db-head"><h4>In the weekly note</h4><span class="conf">${fmtDate(m.date)}</span></div>
+      <ul class="devlist">${b.views.map(v => `<li><a class="st ${esc(v.stance)}" href="${esc(v.url || '#')}" target="_blank" rel="noopener">${STANCE[v.stance] || esc(v.stance)}</a> <span class="who">@${esc(v.handle)}</span> ${esc(v.note || '')}</li>`).join('')}</ul>
+      ${b.read ? `<div class="watch"><b>Desk read.</b> ${esc(b.read)}</div>` : ''}</section>`;
+  }
+
   // ---------- drawer ----------
   // Everything the desk knows about one ticker: call, zones on a price chart, live stances, event verdicts.
   function deskBlock(t) {
@@ -1057,7 +1340,7 @@
       </div>
       <p class="what">${esc(c.what)}</p>
       <p class="role">${esc(c.role)}</p>
-      ${deskBlock(t)}
+      ${deskBlock(t) || pubBlock(t)}
       <div class="two">
         <div class="case"><h4>Bull</h4><p>${esc(c.bull)}</p></div>
         <div class="counter"><h4>Bear</h4><p>${esc(c.bear)}</p></div>
@@ -1080,12 +1363,16 @@
   }
 
   // ---------- routing ----------
-  // Desk views need desk.js (private); the public site has only the guide (map, narratives, timeline).
-  const HAS_DESK = !!(K && K.memos && K.memos.length);
+  // Desk views need desk.js (private). The public site has the guide plus, from desk-public.js,
+  // a public This week and Record; My book and Workings never appear there.
+  const HAS_DESK = !!(K && K.memos && K.memos.length), HAS_PUB = !!P;
   const DESK_VIEWS = ['week', 'record', 'book', 'workings'], GUIDE_VIEWS = ['map', 'narratives', 'timeline'];
-  let view = HAS_DESK ? 'week' : 'map';
+  const PUB_VIEWS = ['week', 'record'];
+  const canShow = v => !DESK_VIEWS.includes(v) || HAS_DESK || (HAS_PUB && PUB_VIEWS.includes(v));
+  const HOME = HAS_DESK || HAS_PUB ? 'week' : 'map';
+  let view = HOME;
   function showView(v) {
-    if (!HAS_DESK && DESK_VIEWS.includes(v)) v = 'map';
+    if (!canShow(v)) v = 'map';
     if (v !== view) window.scrollTo(0, 0);
     view = v;
     DESK_VIEWS.concat(GUIDE_VIEWS).forEach(id => { $('#view-' + id).hidden = id !== v; });
@@ -1094,17 +1381,20 @@
     $('#guide-nav').hidden = !guide;
     document.querySelectorAll('#guide-nav a').forEach(a => a.classList.toggle('on', a.dataset.view === v));
     $('#meta').hidden = !guide;
+    $('#nb-title').textContent = TITLE[v] || '';
     render();
   }
   function render() {
     const q = $('#q').value.trim();
-    if (view === 'week') renderWeek();
-    else if (view === 'record') renderRecord();
+    if (view === 'week') HAS_DESK ? renderWeek() : renderPubWeek();
+    else if (view === 'record') HAS_DESK ? renderRecord() : renderPubRecord();
     else if (view === 'book') renderBook();
     else if (view === 'workings') renderDesk();
     else if (view === 'map') renderMap(q);
     else if (view === 'narratives') renderNarratives(pendingNarr);
     else renderTimeline(q);
+    railToc(); onScrollProgress(); renderTool();
+    if (view === 'map' && pendingLayer) { const id = pendingLayer; pendingLayer = ''; setTimeout(() => toLayer(id), 0); }
   }
   let pendingNarr = '';
   function route() {
@@ -1116,10 +1406,11 @@
     if (h === 'narratives') { showView('narratives'); return; }
     if (h === 'map') { showView('map'); return; }
     if (DESK_VIEWS.includes(h)) { showView(h); return; }
-    showView(HAS_DESK ? 'week' : 'map');   // '', '#desk' (old links) and anything unknown
+    showView(HOME);   // '', '#desk' (old links) and anything unknown
   }
 
   function jumpDev(k) {
+    if (view !== 'timeline') { tlNarr = ''; location.hash = 'timeline'; setTimeout(() => jumpDev(k), 80); return; }   // from What's new
     let el = document.getElementById('dev-' + k);
     if (!el) { tlNarr = ''; renderTimeline($('#q').value.trim()); el = document.getElementById('dev-' + k); }
     if (!el) return;
@@ -1145,7 +1436,7 @@
     if (fh && !e.target.closest('button')) { const f = fh.parentElement; f.classList.toggle('open'); const h2 = f.querySelector('h2'); if (h2) h2.setAttribute('aria-expanded', f.classList.contains('open')); return; }
     const jump = e.target.closest('[data-jump]');
     if (jump) { const el = document.getElementById(jump.dataset.jump); if (el) { if (el.tagName === 'DETAILS') el.open = true; el.classList.add('open'); el.querySelectorAll('.fold').forEach(f => f.classList.add('open')); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
-    const chipEl = e.target.closest('.chip');
+    const chipEl = e.target.closest('.chip, .ch-name');
     if (chipEl) { location.hash = 'c/' + encodeURIComponent(chipEl.dataset.t); return; }
     const tag = e.target.closest('[data-n]');
     if (tag) { tlNarr = tag.dataset.n; if (view !== 'timeline') location.hash = 'timeline' + (tlNarr ? '/' + tlNarr : ''); else { history.replaceState(null, '', '#timeline' + (tlNarr ? '/' + tlNarr : '')); render(); } return; }
@@ -1181,24 +1472,155 @@
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', setHdr); setHdr();
 
+  // ---------- the shell: rail (pages, issue index, the chain), command bar, keys, progress ----------
+  function issueTickers() {
+    if (HAS_DESK) { const m = K.memos[0]; return m.accumulate.filter(a => a.action !== 'holding').map(a => a.ticker); }
+    if (HAS_PUB) return P.issues[0].board.map(b => b.ticker);
+    return [];
+  }
+  function railChain() {
+    const inIssue = {}; issueTickers().forEach(t => { const c = byTicker[t]; if (c) inIssue[c.layer] = (inIssue[c.layer] || 0) + 1; });
+    const NAME = { demand: 'Demand', compute: 'Compute', supply: 'Supply' };
+    $('#rail-chain').innerHTML = `<p class="rail-h">The chain</p>${['demand', 'compute', 'supply'].map(st => `<div class="rc-stage" data-stage="${st}"><span class="rc-st"><i></i>${NAME[st]}</span>
+      ${D.layers.filter(l => l.stage === st).map(l => `<button class="rc-l" data-rail-layer="${esc(l.id)}" title="${esc(l.constraint)}"><span>${esc(l.name)}</span>${inIssue[l.id] ? `<b title="${inIssue[l.id]} name${inIssue[l.id] === 1 ? '' : 's'} in this week's note">${inIssue[l.id]}</b>` : ''}</button>`).join('')}</div>`).join('')}`;
+  }
+  let tocIO = null;
+  function railToc() {
+    const box = $('#rail-toc'), root = $('#view-' + view);
+    if (tocIO) { tocIO.disconnect(); tocIO = null; }
+    const secs = root ? [...root.querySelectorAll('.isec, .dsec')].filter(s => s.querySelector(':scope > h2')) : [];
+    if (secs.length < 3 || GUIDE_VIEWS.includes(view)) { box.hidden = true; return; }
+    secs.forEach((s, i) => { if (!s.id) s.id = 'sec-' + view + '-' + i; });
+    box.hidden = false;
+    box.innerHTML = `<p class="rail-h">${view === 'week' ? 'This issue' : 'This page'}</p>${secs.map((s, i) => `<button class="rt" data-jump="${s.id}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(s.querySelector(':scope > h2').textContent.replace(/^\s*\d+\s*/, ''))}</button>`).join('')}`;
+    if (!('IntersectionObserver' in window)) return;
+    tocIO = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      box.querySelectorAll('.rt').forEach(b => b.classList.toggle('on', b.dataset.jump === e.target.id));
+    }), { rootMargin: '-35% 0px -60% 0px' });
+    secs.forEach(s => tocIO.observe(s));
+  }
+  let pendingLayer = '';
+  function toLayer(id) { const el = $('#layer-' + CSS.escape(id)); if (!el) return; el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  // reading progress under the top bar
+  const prog = $('#progress i');
+  function onScrollProgress() { const h = document.documentElement.scrollHeight - innerHeight; prog.style.transform = `scaleX(${h > 0 ? Math.min(1, scrollY / h) : 0})`; }
+  window.addEventListener('scroll', onScrollProgress, { passive: true });
+
+  // command bar
+  let cmdItems = null, cmdSel = 0, cmdShown = [];
+  function cmdIndex() {
+    if (cmdItems) return cmdItems;
+    const it = [];
+    [['week', 'This week'], ['record', 'The record'], ['book', 'My book'], ['workings', 'Workings'], ['map', 'Guide: the map'], ['narratives', 'Guide: storylines'], ['timeline', 'Guide: timeline']]
+      .filter(([v]) => canShow(v)).forEach(([v, l]) => it.push({ label: l, kind: 'Page', key: l.toLowerCase(), go: () => { location.hash = v; } }));
+    if (HAS_PUB) P.issues.forEach((x, i) => it.push({ label: `Weekly note, ${fmtDate(x.date)}`, sub: x.headline || '', kind: 'Issue', key: ('note issue week ' + x.date + ' ' + fmtDate(x.date) + ' ' + (x.headline || '')).toLowerCase(), go: () => { pubIdx = i; if (view === 'week') { render(); railToc(); window.scrollTo(0, 0); } else location.hash = 'week'; } }));
+    D.companies.forEach(c => it.push({ label: c.listed === false ? c.name : `${c.ticker} · ${c.name}`, sub: (byLayer[c.layer] || {}).name, kind: 'Company', key: (c.ticker + ' ' + c.name).toLowerCase(), tk: c.ticker.toLowerCase(), nm: c.name.toLowerCase(), go: () => { location.hash = 'c/' + encodeURIComponent(c.ticker); } }));
+    D.narratives.forEach(nr => it.push({ label: nr.title, sub: nr.status, kind: 'Storyline', key: (nr.title + ' ' + nr.summary).toLowerCase(), go: () => { location.hash = 'n/' + encodeURIComponent(nr.id); } }));
+    devs.forEach((d, i) => it.push({ label: d.title, sub: fmtDate(d.date), kind: 'Development', key: (d.title + ' ' + d.date + ' ' + fmtDate(d.date) + ' ' + d.companies.join(' ')).toLowerCase(), go: () => jumpDev(i) }));
+    return (cmdItems = it);
+  }
+  function cmdRender() {
+    const q = $('#cmd-q').value.trim().toLowerCase(), all = cmdIndex();
+    if (!q) cmdShown = all.filter(x => x.kind === 'Page' || x.kind === 'Issue').slice(0, 6).concat(all.filter(x => x.kind === 'Development').slice(0, 5));
+    else {
+      const words = q.split(/\s+/);
+      cmdShown = all.map(x => {
+        if (!words.every(w => x.key.includes(w))) return null;
+        let s = 0; if (x.tk === q) s += 100; else if (x.tk && x.tk.startsWith(q)) s += 60;
+        if (x.nm && x.nm.startsWith(q)) s += 70; if (x.key.startsWith(q)) s += 30; if (x.kind === 'Page') s += 20; if (x.kind === 'Company') s += 10;
+        return { x, s };
+      }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, 12).map(o => o.x);
+    }
+    cmdSel = Math.min(cmdSel, Math.max(0, cmdShown.length - 1));
+    $('#cmd-list').innerHTML = cmdShown.map((x, i) => `<li role="option" data-ci="${i}" class="${i === cmdSel ? 'on' : ''}" aria-selected="${i === cmdSel}"><span class="ci-k">${x.kind}</span><span class="ci-l">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="ci-go">↵</span></li>`).join('') || '<li class="ci-none">Nothing matches. Try a ticker (MU), a company or a month (Nov).</li>';
+  }
+  function cmdOpen() { $('#cmd').hidden = false; $('#cmd-q').value = ''; cmdSel = 0; cmdRender(); setTimeout(() => $('#cmd-q').focus(), 0); document.body.classList.add('cmd-on'); }
+  function cmdClose() { $('#cmd').hidden = true; document.body.classList.remove('cmd-on'); }
+  function cmdGo(i) { const x = cmdShown[i]; if (!x) return; cmdClose(); closeDrawer(true); x.go(); }
+  $('#cmd-q').addEventListener('input', () => { cmdSel = 0; cmdRender(); });
+  $('#cmd-q').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdSel = Math.min(cmdShown.length - 1, cmdSel + 1); cmdRender(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSel = Math.max(0, cmdSel - 1); cmdRender(); }
+    else if (e.key === 'Enter') { e.preventDefault(); cmdGo(cmdSel); }
+    else if (e.key === 'Escape') { e.preventDefault(); cmdClose(); }
+  });
+  $('#cmd').addEventListener('click', e => { const li = e.target.closest('[data-ci]'); if (li) cmdGo(+li.dataset.ci); else if (e.target === $('#cmd')) cmdClose(); });
+  $('#cmd-open').addEventListener('click', cmdOpen);
+  $('#q').addEventListener('focus', () => { $('#q').blur(); cmdOpen(); });
+  document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmd').hidden ? cmdOpen() : cmdClose(); return; }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || !$('#cmd').hidden) return;
+    const tab = { 1: 'week', 2: 'record', 3: 'book', 4: 'workings', 5: 'map' }[e.key];
+    if (tab && canShow(tab)) { location.hash = tab; }
+  }, true);
+  // the rail's chain, the issue index jumps, the reading mode, the week strip
+  document.addEventListener('click', e => {
+    const j = e.target.closest('a[data-jump]'); if (j) e.preventDefault();
+    const rl = e.target.closest('[data-rail-layer]');
+    if (rl) { const id = rl.dataset.railLayer; if (view !== 'map') { pendingLayer = id; location.hash = 'map'; } else toLayer(id); return; }
+    const md = e.target.closest('[data-mode]');
+    if (md) { mode = md.dataset.mode; try { localStorage.setItem('aie-mode', mode); } catch (err) { /* not kept */ } const is = $('.issue'); if (is) is.classList.toggle('skim', mode === 'skim'); document.querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-pressed', b.dataset.mode === mode); }); return; }
+    const wk = e.target.closest('[data-issue]');
+    if (wk) { pubIdx = +wk.dataset.issue; renderPubWeek(); railToc(); window.scrollTo(0, 0); }
+  }, true);
+
+  // the floating toolbar: Brief / Full, the week stepper, Jump, back to top
+  function renderTool() {
+    const t = $('#tool'), wk = view === 'week' && (HAS_PUB || HAS_DESK);
+    const step = view === 'week' && HAS_PUB && P.issues.length > 1
+      ? `<span class="tb-sep"></span><button class="tb-b" data-step="1" ${pubIdx >= P.issues.length - 1 ? 'disabled' : ''} aria-label="Older issue">‹</button><span class="tb-date">${fmtDate(P.issues[pubIdx].date).replace(/ \d{4}$/, '')}${pubIdx === 0 ? '<small>latest</small>' : ''}</span><button class="tb-b" data-step="-1" ${pubIdx === 0 ? 'disabled' : ''} aria-label="Newer issue">›</button>` : '';
+    t.innerHTML = `${wk ? `<div class="tb-seg" role="group" aria-label="Reading mode"><button data-mode="skim" class="${mode === 'skim' ? 'on' : ''}" aria-pressed="${mode === 'skim'}">Brief</button><button data-mode="read" class="${mode === 'read' ? 'on' : ''}" aria-pressed="${mode === 'read'}">Full</button></div>` : ''}${step}
+      ${wk ? '<span class="tb-sep"></span>' : ''}<button class="tb-b tb-jump" data-cmd>Jump <kbd>⌘K</kbd></button><button class="tb-b" data-top aria-label="Back to top">↑</button>`;
+    t.hidden = false;
+  }
+  try { if (localStorage.getItem('aie-layers') === 'closed') $('#rail').classList.add('closed'); } catch (e) { /* open */ }
+  $('#ly-toggle').addEventListener('click', () => { const c = $('#rail').classList.toggle('closed'); $('#ly-toggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('aie-layers', c ? 'closed' : 'open'); } catch (e) { /* not kept */ } });
+  document.addEventListener('click', e => {
+    const s = e.target.closest('[data-step]');
+    if (s && !s.disabled) { pubIdx = Math.max(0, Math.min(P.issues.length - 1, pubIdx + (+s.dataset.step))); render(); window.scrollTo(0, 0); return; }
+    if (e.target.closest('[data-cmd]')) { cmdOpen(); return; }
+    if (e.target.closest('[data-top]')) { window.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); }
+  });
+
   // ---------- boot ----------
   $('#meta').textContent = `${D.companies.length} companies · ${D.layers.length} layers · ${D.narratives.length} narratives · ${D.developments.length} dated developments · updated ${fmtDate(D.meta.updated)}${K && K.pricesAsOf ? ` · desk prices ${fmtMYT(K.pricesAsOf)}` : ''}`;
   $('#foot').textContent = D.meta.disclaimer;
   // With desk.js present this is the private desk; without it, the public guide.
   document.title = HAS_DESK ? 'AI Supply Desk' : D.meta.title;
-  $('.brand').textContent = HAS_DESK ? 'AI Supply Desk' : D.meta.title;
-  $('.brand').setAttribute('href', HAS_DESK ? '#week' : '#map');
-  document.querySelectorAll('.desk-tab').forEach(a => { a.hidden = !HAS_DESK; });
-  // Paper by default; a dark reading mode for night, remembered per browser.
+  $('.brand b').textContent = HAS_DESK ? 'AI Supply Desk' : D.meta.title;
+  $('.brand').setAttribute('href', '#' + HOME);
+  document.querySelectorAll('.desk-tab').forEach(a => { a.hidden = !canShow(a.dataset.view); });
+  // Night by default; a day look for bright rooms, remembered per browser.
   const themeBtn = $('#theme');
-  function setThemeLabel() { const dark = document.documentElement.dataset.theme === 'dark'; themeBtn.textContent = dark ? 'Paper' : 'Dark'; themeBtn.setAttribute('aria-pressed', dark); }
+  const SUN = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>';
+  const MOON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>';
+  function setThemeLabel() {
+    const dark = document.documentElement.dataset.theme !== 'light';
+    themeBtn.innerHTML = (dark ? SUN : MOON) + `<span>${dark ? 'Day' : 'Night'}</span>`;
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to day' : 'Switch to night'); themeBtn.setAttribute('aria-pressed', dark);
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#070708' : '#f1f1f3';
+  }
   themeBtn.addEventListener('click', () => {
-    const dark = document.documentElement.dataset.theme !== 'dark';
+    const dark = document.documentElement.dataset.theme === 'light';
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    try { localStorage.setItem('aie-theme', dark ? 'dark' : 'light'); } catch (e) { /* not remembered */ }
+    try { localStorage.setItem('aie-look', dark ? 'dark' : 'light'); } catch (e) { /* not remembered */ }
     setThemeLabel();
   });
+  // phones: the large title gives way to a compact one in the top bar once it scrolls away
+  const TITLE = { week: 'This week', record: 'Record', book: 'My book', workings: 'Workings', map: 'The chain', narratives: 'Storylines', timeline: 'Timeline' };
+  const onScrolled = () => document.body.classList.toggle('scrolled', scrollY > 64);
+  window.addEventListener('scroll', onScrolled, { passive: true });
+  // phones: the company sheet slides down to close
+  (() => {
+    const dr = $('#drawer'); let y0 = null, dy = 0;
+    dr.addEventListener('touchstart', e => { y0 = dr.scrollTop <= 0 && matchMedia('(max-width: 1023px)').matches ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    dr.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) dr.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    dr.addEventListener('touchend', () => { if (y0 == null) return; dr.style.transform = ''; if (dy > 110) closeDrawer(); y0 = null; });
+  })();
   setThemeLabel();
+  railChain();
   applyHold();
   route();
 })();
