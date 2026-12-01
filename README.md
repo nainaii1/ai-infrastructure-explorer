@@ -127,7 +127,10 @@ The weekly memo and its records sit in Workings, folded: tap a heading to open
 one. "Hide holdings" hides your positions and every amount.
 
 A daily close below a name's **break line freezes buying** on it, and the memo
-cannot move a frozen name's lines down without a new sourced fact. Amounts come
+cannot move a frozen name's lines down without a new sourced fact. A holding
+you set to **capped** (since 2 Dec 2026) also gets two exit lines from its
+chart floors: a daily close below step 1 says sell half, below step 2 sell the
+rest, and Telegram warns you on that close. Amounts come
 from your own portfolio file, which the desk only reads; the rules (reserve,
 pots, risk per trade) are yours and live in a private file.
 

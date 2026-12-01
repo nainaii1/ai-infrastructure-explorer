@@ -254,6 +254,15 @@ enforced by `desk/build.py`. Since the 14 Nov 2026 memo each row needs a
 `sleeve` and `levels.breakBelow`, shots need an `upside` case and
 `milestones`, and the memo needs a `voices` section; `hunt` is optional.
 
+**Capped holdings (2 Dec 2026).** Mike set his undecided holdings to capped.
+A capped row carries `exit1`, `exit2` and `buyBack`: a third of a typical
+day's range under chart floors, always below the buy line. Between memos an
+event file in `desk/memos/events/` may carry them (its `levels` overlay the
+memo's); the next memo copies them into the row. The same lines live in the
+portfolio dashboard's `theses.json` (another project): write it only through
+its API (`PATCH /api/theses/<ticker>` with the live version), back up before
+any whole-file write, never put an amount in it.
+
 ## Voice
 
 Short sentences. Plain words. Write the bull and bear cases so both can be
