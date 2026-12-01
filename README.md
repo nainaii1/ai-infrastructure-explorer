@@ -8,13 +8,18 @@ Open `index.html` by double-clicking it. No server, no build, no dependencies.
 
 ## What it is
 
-Since 25 Nov 2026 the page reads like a weekly research note on paper (a
-"Dark" button switches to a night version). With the private `desk.js` present
-it has five tabs. The public site has three: a public This week and Record
-(from `desk-public.js`: no holdings, amounts or price levels) and the Guide,
-which opens with a What's new block.
+Since 29 Nov 2026 the page is a night-first app (a Day/Night button switches;
+the choice is remembered). On a computer a left sidebar holds the pages (keys
+1-5), the issue's index and the chain's 11 layers; on a phone there is a tab bar
+at the bottom and large titles. Search with ⌘K or `/`. Company pages slide up
+as sheets. With the private `desk.js` present it has five pages. The public site
+has three: a public This week and Record (from `desk-public.js`: no holdings,
+amounts or price levels) and the Guide, which opens with a What's new block.
 
-- **This week.** The issue, read top to bottom: (1) the verdict, built from the
+- **This week.** Opens with the analysts as stories (tap a circle to read each
+  one's week; read ones turn grey), a hero card and four tiles (record, next
+  date, bulls vs sceptics, a quote). A Brief / Full switch sets the depth. Then
+  the issue, top to bottom: (1) the verdict, built from the
   tide and the calls' live states unless the memo writes its own, with the
   memo's headline and anything that happened since; (2) what changed; (3) the
   calls, at most five, each on a call sheet with a Frozen / Buy zone / Waiting
