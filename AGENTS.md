@@ -56,6 +56,19 @@ a computer it has a sidebar (pages on keys 1-5, the issue's index, the chain's
 The public site has no `desk.js`, so it shows a public This week and Record
 from `desk-public.js`, then the Guide.
 
+**Viewing it on this Mac.** Start a local server and open the link:
+
+```
+python3 -m http.server 8791 --bind 127.0.0.1 --directory docs
+```
+
+Then open `http://localhost:8791/#week`. This shows the full private desk,
+charts included, because `docs/desk.js` sits on this Mac. Double-clicking
+`docs/index.html` in Chrome or Safari works too. A preview pane that shows a
+`file://` page as a still picture runs no scripts, so it looks empty or loses
+its charts; use the server. The public site has no `desk.js`, so it shows no
+charts, calls or My book by design.
+
 The old v1 system (scoring, tiers, expert seats, claims ledger, vault, price
 plumbing) is archived at git tag `v1-archive` and is not to be revived.
 
