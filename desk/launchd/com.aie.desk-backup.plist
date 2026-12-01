@@ -4,7 +4,7 @@
   Nightly backup of the private desk data (posts, memos, scorecard) to the
   PRIVATE repo nainaii1/ai-desk-private, at 23:30 local time. If the Mac is
   asleep then, launchd runs it on wake.
-  Install:   cp desk/com.aie.desk-backup.plist ~/Library/LaunchAgents/ &&
+  Install:   cp desk/launchd/com.aie.desk-backup.plist ~/Library/LaunchAgents/ &&
              launchctl load ~/Library/LaunchAgents/com.aie.desk-backup.plist
   Log:       ~/Library/Logs/desk-backup.log
 -->

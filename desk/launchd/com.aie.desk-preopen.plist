@@ -6,7 +6,7 @@
   then build.py, which rewrites desk.js with the new prices, charts and tested
   lines. It starts, runs and exits. If the Mac was asleep at 21:00, launchd
   runs it on wake.
-  Install:   cp desk/com.aie.desk-preopen.plist ~/Library/LaunchAgents/ &&
+  Install:   cp desk/launchd/com.aie.desk-preopen.plist ~/Library/LaunchAgents/ &&
              launchctl load ~/Library/LaunchAgents/com.aie.desk-preopen.plist
   Log:       ~/Library/Logs/desk-preopen.log
 -->

@@ -12,6 +12,7 @@ from pathlib import Path
 
 DESK = Path(__file__).resolve().parent
 ROOT = DESK.parent
+SITE = ROOT / "docs"             # the web page: index.html, data.js, desk.js, desk-public.js
 STORE = DESK / "store"
 POSTS_DIR = STORE / "posts"      # posts-YYYY-MM.json, one file per month
 MEDIA_DIR = STORE / "media"      # screenshots forwarded to the bot

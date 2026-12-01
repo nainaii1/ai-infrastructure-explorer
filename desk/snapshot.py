@@ -11,7 +11,7 @@ desk/store/ (gitignored) and must never be committed or made public.
 import re
 import sys
 
-from common import ROOT, STORE
+from common import ROOT, SITE, STORE
 
 OUT = STORE / "snapshot" / "desk.html"
 
@@ -31,17 +31,17 @@ def script(path):
 
 
 def main():
-    if not (ROOT / "desk.js").exists():
+    if not (SITE / "desk.js").exists():
         print("no desk.js: run desk/build.py first")
         return 1
-    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    page = (SITE / "index.html").read_text(encoding="utf-8")
     body = page[page.index("<body>") + 6:page.index("</body>")]
     body = re.sub(r'<script src="[^"]+"></script>\s*', "", body)
     out = "\n".join([
         "<title>AI Supply Desk</title>",
-        "<style>\n" + themed((ROOT / "style.css").read_text(encoding="utf-8")) + "\n</style>",
+        "<style>\n" + themed((SITE / "style.css").read_text(encoding="utf-8")) + "\n</style>",
         body.strip(),
-        script(ROOT / "data.js"), script(ROOT / "desk.js"), script(ROOT / "app.js"),
+        script(SITE / "data.js"), script(SITE / "desk.js"), script(SITE / "app.js"),
     ])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(out, encoding="utf-8")

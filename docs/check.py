@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate data.js. Run before committing: python3 check.py
+"""Validate data.js. Run before committing: python3 docs/check.py
 
 Checks that the file parses as JSON after the `window.DATA =` prefix, that every
 reference (layer, company, narrative) resolves, that dates are ISO, that every

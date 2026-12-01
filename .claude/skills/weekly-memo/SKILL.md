@@ -125,7 +125,7 @@ python3 desk/prep.py --since <window start>
 
 Read `desk/store/reading.md` in full. Open every `[screenshot file: …]` with
 Read, since screenshots are subscriber posts. Read the previous memo so the
-accumulate list has continuity. Skim `data.js` layers and narratives for the
+accumulate list has continuity. Skim `docs/data.js` layers and narratives for the
 existing picture.
 
 ## 2. Check what matters
@@ -246,7 +246,7 @@ Valid JSON, this shape (`desk/build.py` validates it):
   `breaks` means that call should close this week unless you explain why not.
 - **Cloud reports (since 1 Nov 2026).** Run `git -C ~/Documents/Claude/ai-desk-private-backup fetch -q origin`
   and read any report on `origin/claude/desk-reports` (`reports/`) dated after
-  the last memo; copies may also be in `desk/store/cloud-reports/`. Treat them
+  the last memo; copies of the 2-5 Nov run are in `desk/store/archive/cloud-reports/`. Treat them
   as a colleague's notes: re-check every number you reuse, and answer their
   "for the Saturday memo" questions in `flags`.
 - **The page reads the memo (since 1 Nov 2026).** The Desk cockpit draws each
@@ -299,13 +299,13 @@ python3 desk/build.py     # must print no ERRORS; opens/closes scorecard calls
 ```
 
 **Feed the guide (since 27 Nov 2026, operator's choice).** Add 2-4 of the
-week's biggest dated developments to `data.js`, newest first, following the
+week's biggest dated developments to `docs/data.js`, newest first, following the
 `log-development` rules: read the primary source (company release, SEC filing,
 regulator, a named press report), never a subscriber post, and no prices. Add a
 company fact when a number matters going forward, and bump `meta.updated`.
-Then `python3 check.py` must show 0 errors. A quiet week may add none; say so.
+Then `python3 docs/check.py` must show 0 errors. A quiet week may add none; say so.
 
-**The public page.** `build.py` also writes `desk-public.js`, the public slice
+**The public page.** `build.py` also writes `docs/desk-public.js`, the public slice
 of the issue (`desk/public.py`): headline, picture, board, voices, market,
 pushback, dates and the record as % returns. Names you hold or plan, zones,
 levels, entry prices and money never go in. A sentence that mentions a zone,
@@ -320,8 +320,8 @@ desk's). In a session with the operator, show him the list and run it with
 `--write` only on his yes; in a scheduled run, put the list in the Telegram
 note and do not write.
 
-Open `index.html#week` in the browser pane and confirm the issue renders (then `#workings` for the full memo). Use
-the `explorer` preview server (`.claude/launch.json`, port 8791): the pane
+Open `docs/index.html#week` in the browser pane and confirm the issue renders (then `#workings` for the full memo). Use
+the `explorer` preview server (`.claude/launch.json`, port 8791, serves `docs/`): the pane
 shows a `file://` page as a static snapshot without its scripts. Stop the
 server afterwards.
 
@@ -351,7 +351,7 @@ PUSHBACK
 FLAGGED
 • …
 
-Full memo: open index.html → Desk
+Full memo: open docs/index.html → This week
 ```
 
 ```bash
@@ -374,11 +374,11 @@ Telegram summary's last line ("Phone: <url>").
 
 ## 6. Commit and push (public files only)
 
-Commit only `data.js` and `desk-public.js`, as `weekly: memo <date> public
+Commit only `docs/data.js` and `docs/desk-public.js`, as `weekly: memo <date> public
 note and guide`, and push to `main` (GitHub Pages updates in a minute or two).
 Before committing, check `git diff --stat` lists nothing else, and grep both
 files for RM amounts, "zone" and the tickers in `desk/store/holdings.json`:
-none may appear. Everything else (memo, store, `desk.js`) is gitignored and
+none may appear. Everything else (memo, store, `docs/desk.js`) is gitignored and
 stays on this Mac.
 
 ## Rules

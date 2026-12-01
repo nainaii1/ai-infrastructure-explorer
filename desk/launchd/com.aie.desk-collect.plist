@@ -5,7 +5,7 @@
   timelines and the Telegram inbox, saves, and exits; nothing stays running,
   so sleep/wake cannot wedge it. If the Mac was asleep when a run was due, launchd
   runs it on wake.
-  Install:   cp desk/com.aie.desk-collect.plist ~/Library/LaunchAgents/ &&
+  Install:   cp desk/launchd/com.aie.desk-collect.plist ~/Library/LaunchAgents/ &&
              launchctl load ~/Library/LaunchAgents/com.aie.desk-collect.plist
   Log:       ~/Library/Logs/desk-collect.log
 -->

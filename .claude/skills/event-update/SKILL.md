@@ -109,4 +109,4 @@ python3 desk/send.py desk/store/event.txt
 ```
 
 Do not commit anything (desk files are private). If the event changes the
-guide's picture, follow `log-development` for `data.js` and commit that only.
+guide's picture, follow `log-development` for `docs/data.js` and commit that only.

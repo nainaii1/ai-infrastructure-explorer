@@ -18,7 +18,7 @@ Your job is to decide whether it changes the picture and, if so, record it in
    bull or bear case rests on, or a narrative's status? If not, tell the
    operator in one line that it was noted but does not change the reading, and
    stop.
-3. **Edit `data.js`.**
+3. **Edit `docs/data.js`.**
    - Append to `developments`: `date` (ISO, the date of the event or filing),
      `title` (one line, specific, with the number in it if there is one),
      `summary` (two sentences: what happened, why it matters), `companies`,
@@ -29,8 +29,8 @@ Your job is to decide whether it changes the picture and, if so, record it in
      or the narrative's `status`, `case` or `counter`. Keep triggers, not
      prices.
    - Bump `meta.updated`.
-4. **Validate:** `python3 check.py` must report 0 errors.
-5. **Show it:** open `index.html#timeline` in the browser and confirm the entry
+4. **Validate:** `python3 docs/check.py` must report 0 errors.
+5. **Show it:** open `docs/index.html#timeline` in the browser and confirm the entry
    renders with its source link.
 6. **Report** in three lines: what was logged, what reading changed (if any),
    and the commit. Commit as `data: <what happened>`.

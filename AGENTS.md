@@ -1,0 +1,268 @@
+# AGENTS.md: AI Infrastructure Explorer + fund desk
+
+The one rulebook for any AI agent working in this folder: Claude Code, Codex,
+Antigravity, or whatever comes next. `CLAUDE.md` only points here, so keep
+every project rule in this file. People should start with `README.md`. Paths
+are relative to the project root.
+
+## Who you work for
+
+- **Mike** (also nainaii), in Malaysia (MYT, GMT+8). A crypto and finance
+  professional, not a software engineer, who does not use a terminal. Run the
+  commands yourself and explain each change in one plain-English line.
+- Currency is MYR by default (also USD, HKD, SGD). Write dates as DD Mon YYYY
+  and times in MYT.
+- When a request is vague, ask a few questions first, all in one list.
+- **Never make up a number.** Prices, balances, percentages, dates: read them
+  from a source or the desk's files, compute them, or say "not available" and
+  why.
+- **Check it works before saying done:** run it, or open the page.
+- **Money talk is research support, not advice.** Give levels, sizing logic
+  and what would change the view. Mike places the trades.
+- **Never ask for, store or type a seed phrase or wallet private key.** Mike
+  pastes tokens into `desk/.env`; agents never type them.
+- **Scheduled runs have nobody to answer.** Finish what you safely can and put
+  anything missing or failed at the top of the report.
+- **Anything visual** (pages, decks, video) follows the house style in
+  `~/.claude/HOUSE_STYLE.md` on this Mac. Read it before designing. Never use
+  the Claude or Anthropic name or logo.
+
+## The objective (set 11 Nov 2026)
+
+Find and time a few AI-infrastructure names that can multiply, without a bad
+run eating the money Mike lives on. Mike is the PM: the desk briefs, sizes and
+times; Mike places the trades. It works in three lanes: a long-term ETF
+**fund**, **shots** (inflection names, where the holdings sit) and the scored
+**core list**. Judge every change by whether it helps decide what to buy, how
+much, and when to stop.
+
+## What this is
+
+One web page with two parts.
+
+- **The guide** (`docs/`): a static, offline-first field guide to the AI
+  hardware supply chain. `docs/data.js` is the curated product.
+- **The desk** (`desk/`): follows ten X analysts (three of them sceptic
+  seats), collects their posts twice a day (10:00 and 23:00 MYT), and turns
+  them into a weekly memo: the supply-chain picture now and next, an
+  accumulate list, the analyst bull/bear board, and a market wrap.
+
+The page is a night-first app with five pages: **This week** (the issue:
+verdict, calls, record, squeeze, dates; no holdings or amounts), **Record**,
+**My book** (private money and lanes), **Workings** (the full memo, folded)
+and **Guide** (Map, Narratives, Timeline, with a What's new block on top). On
+a computer it has a sidebar (pages on keys 1-5, the issue's index, the chain's
+11 layers); on a phone, a tab bar and large titles. Search with ⌘K or `/`.
+The public site has no `desk.js`, so it shows a public This week and Record
+from `desk-public.js`, then the Guide.
+
+The old v1 system (scoring, tiers, expert seats, claims ledger, vault, price
+plumbing) is archived at git tag `v1-archive` and is not to be revived.
+
+## Layout
+
+```
+AGENTS.md          this rulebook
+CLAUDE.md          points here, plus Claude-only notes
+README.md          what it is, for people
+docs/              the web page; GitHub Pages serves this folder from main
+  index.html       the page
+  style.css        the styles
+  app.js           rendering and routing
+  data.js          THE GUIDE: hand-edited, public
+  check.py         validates data.js
+  desk-public.js   generated: the public slice of the weekly issue (tracked)
+  desk.js          generated: the private desk pages (gitignored)
+desk/              the automation: plain Python, standard library only
+  *.py             the scripts (table below)
+  analysts.json    the roster (edit to add or drop an analyst)
+  CLOUD_BRIEF.md   prompt for a hand-started cloud run (public: no data)
+  launchd/         the three background jobs (installed copies live in
+                   ~/Library/LaunchAgents)
+  memos/           weekly memos + events/ (private, gitignored)
+  store/           everything collected and computed (private, gitignored)
+    HANDOVER.md    dated status: read it first for any desk work
+    archive/       retired notes and the Nov 2026 cloud reports
+  .env             TELEGRAM_BOT_TOKEN (never committed)
+.claude/skills/    the four routines, one SKILL.md each
+.agents/skills/    links to the same four routines, for Codex and Antigravity
+```
+
+## Hard rules
+
+1. **The page stays five hand-written files in `docs/`:** `index.html`,
+   `style.css`, `app.js`, `data.js`, `check.py`. No frameworks, no build step,
+   no CDN, no fetch of local files. Opening `docs/index.html` from disk
+   (`file://`) must work. The page also loads `desk.js` (private) and
+   `desk-public.js` (public slice) when they are present.
+2. **`docs/data.js` is hand-maintained and valid JSON** after the
+   `window.DATA =` prefix. Edit it directly; never generate it. (`desk.js` and
+   `desk-public.js` are the generated files, written by `desk/build.py`.)
+3. **No number without a source.** A fact, development, valuation or memo
+   figure carries a URL. Prices come only from the Google Sheet snapshot. Say
+   "not available" instead of estimating.
+4. **No live data in the guide.** Prices, multiples and scorecards live only
+   in the desk (dated memos). Never put a price into `data.js`.
+5. **Automation lives only in `desk/`, and stays small:** plain Python,
+   standard library, no long-running process. No scoring of posting
+   frequency, no expert seats, no claims ledger, no extra pages.
+6. **The repo is public (GitHub Pages).** Everything the desk collects or
+   writes is gitignored: `desk/store/`, `desk/memos/`, `docs/desk.js`,
+   `desk/.env`. The store also holds money (`book.json`, `money.json`,
+   `brain.json`, `decision.txt`): no amount, holding or level from them goes
+   into a tracked file, a commit message or anything public. Mike's
+   `portfolio.json` (another project) is read-only, always. Never commit or
+   quote subscriber (paid) posts; `data.js` cites free sources only.
+   **One exception, since 27 Nov 2026:** `docs/desk-public.js` is tracked and
+   published. `desk/public.py` builds it from a whitelist (no holdings, plans,
+   amounts, zones, break lines or entry prices; calls as % returns only) and
+   cuts any sentence that looks private. Widen that whitelist only when Mike
+   says so.
+7. **Curated, not exhaustive.** A company joins the guide only by sitting on
+   a constraint. The accumulate list may name others; the guide does not have
+   to.
+8. **Before committing:** `python3 docs/check.py` (0 errors) and
+   `python3 desk/build.py` (no ERRORS). Before pushing, check the diff holds
+   no amounts, zones or held tickers.
+9. **Evidence before levels.** A level, setup or timing rule is shown as
+   tradable only when the lab says so (`desk/setups.py`: realistic entries, no
+   look-ahead, judged against buying on any day). On 11 Nov 2026 no
+   quick-trade setup passed and plain monthly buying beat both timing rules
+   for the fund. Say that plainly; never dress a line up as an edge.
+10. **Sizing is Mike's arithmetic.** Reserve, pots and risk per trade are
+    Mike's numbers in `desk/store/book.json`. Change them only when Mike says
+    so. Research support, not advice.
+
+## Routines
+
+Each routine is a plain-Markdown `SKILL.md` that any agent can follow. The
+files live in `.claude/skills/<name>/` and are linked from
+`.agents/skills/<name>/`, so edit them in one place.
+
+| Routine | When | What |
+|---|---|---|
+| `weekly-memo` | Saturday 13:30 MYT (scheduled; skipped if a memo was written Fri/Sat), or "run the desk" | Collect, price snapshot, read everything, check claims, write the memo (sleeves, break lines, upside and milestones on shots, voices, hunt list), update the scorecard, add 2-4 sourced guide developments, refresh `docs/desk-public.js`, commit and push those two files, send a Telegram summary led by the decision sheet |
+| `daily-digest` | 10:20 and 23:20 MYT daily, Saturday morning skipped (scheduled) | A 60-second Telegram digest of the last ~12h: action box, by name, bulls vs sceptics, next 7 days. The morning run triggers event updates |
+| `event-update` | The day after a calendar event for a listed name or a hyperscaler | A short sourced read: confirms, mixed or breaks the call, judged against the memo's named `test`; hyperscalers get a "capex read"; may reset alert levels |
+| `log-development` | Mike shares a filing, release or post | One dated, sourced entry in `docs/data.js` |
+
+**Session close.** When Mike says "close the session" or "update everything":
+add a dated entry to `desk/store/HANDOVER.md`, bring `README.md` (and this
+file, if a rule changed) up to date, run the two checks, then commit and push
+straight to `main` (no branch or PR for this repo). Read live numbers from
+`desk/store/` and `launchctl list`; never carry a number forward from a doc.
+
+## What runs on its own
+
+**Background jobs (launchd, plain Python, no AI).** Logs go to
+`~/Library/Logs/desk-<name>.log`.
+
+| Job | When (MYT) | What |
+|---|---|---|
+| `com.aie.desk-collect` | 10:00 and 23:00 | `desk/collect.py`: analyst timelines via the free fxtwitter API, plus whatever Mike forwarded to the Telegram bot (subscriber posts, replies, screenshots). Price alerts run inside every pass (`desk/alerts.py` against `desk/store/levels.json`) |
+| `com.aie.desk-preopen` | Mon-Fri 21:00 | Refreshes the latest prices (never a memo's dated snapshot), rebuilds `docs/desk.js`, sends any once-only notice (freeze, thaw, trigger, exit step, tradable setup). US prices are the last close |
+| `com.aie.desk-backup` | 23:30 | Pushes `desk/store/` and `desk/memos/` to the PRIVATE repo `nainaii1/ai-desk-private` |
+
+Install or reload a job:
+`cp desk/launchd/<job>.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/<job>.plist`.
+
+**AI runs.** The digest and the weekly memo are scheduled in the agent app
+(today: Claude desktop scheduled tasks `ai-desk-daily-digest` and
+`ai-desk-weekly-memo`). Each run opens this folder, reads this file and
+follows its routine.
+
+## Handover (desk work only)
+
+Dated status, zones, scorecard, the checklist for the next memo and open
+issues live in the private `desk/store/HANDOVER.md`. Every desk routine reads
+it first. Ordinary coding sessions do not need it.
+
+## Desk files
+
+```
+desk/analysts.json    the roster
+desk/collect.py       10:00 + 23:00 MYT: timelines + Telegram inbox -> desk/store/posts/
+desk/prices.py        price snapshot from the Google Sheet -> desk/store/prices/ (memo) and prices_latest.json (collector)
+desk/support.py       chart floors from the sheet's price_history tab (gid 175825543) for support-based levels
+desk/ta.py            back-tests every moving average and floor on that history -> desk/store/ta.json (build.py runs it)
+desk/prep.py          bundles a window of posts -> desk/store/reading.md
+desk/build.py         validates memos, keeps the scorecard, writes docs/desk.js and docs/desk-public.js
+desk/public.py        the public slice (whitelist + private-sentence cut) -> docs/desk-public.js
+desk/send.py          sends a text file to Mike's Telegram
+desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
+desk/backup.py        nightly copy of store + memos to the private backup repo
+desk/money.py         reads Mike's portfolio file READ-ONLY -> desk/store/money.json
+desk/plan.py          the brain: tide, freeze on a close below a break line, capital and pots, one decision row per name, notices, hedge chatter, roster health
+desk/setups.py        the trade brain: setup lab, order sheet, paper record, fund lab
+desk/sync_theses.py   copies changed level numbers to the dashboard's theses.json (dry run unless --write)
+desk/snapshot.py      one-file copy of the page -> desk/store/snapshot/desk.html (private phone copy)
+desk/common.py        shared plumbing: paths (ROOT, SITE = docs/, DESK, STORE), JSON, Telegram
+desk/CLOUD_BRIEF.md   prompt for a hand-started cloud run
+```
+
+In `desk/store/` (all private): `book.json` (Mike's sizing rules: reserve,
+pots, risk per trade, sleeves, standing plans), `holdings.json` (tickers only;
+action "holding", never scored), `calls.json` (the scorecard: opened and
+closed only by `build.py`, never by hand), `stances.json` (analyst track
+record, never by hand), `levels.json` (alert levels), `alerts.json` (every
+alert sent), `history.json` (daily closes for the charts), `posts/`,
+`prices/`, and the files `build.py` writes: `brain.json`, `decision.txt`,
+`frozen.json`, `notices.json`, `setups.json`, `trades.json`, `ta.json`.
+
+## Data shapes
+
+The guide (`docs/data.js`):
+
+```
+meta:          { title, updated (ISO), disclaimer }
+layers[]:      { id, name, stage: demand|compute|supply, summary, constraint, watch }
+companies[]:   { ticker, name, layer, hq, listed, what, role, bull, bear, watch,
+                 facts[]: { text, asOf (ISO or "Q2 2026"), source } }
+narratives[]:  { id, title, status: building|consensus|contested|fading,
+                 summary, case, counter, signposts[], companies[] }
+developments[]:{ date (ISO), title, summary, companies[], narratives[],
+                 sourceType: filing|company|press|analyst, source }
+```
+
+Private companies use an uppercase slug as `ticker` (`OPENAI`) with
+`listed: false`; the page shows the name instead of the slug.
+
+The memo shape is documented in `.claude/skills/weekly-memo/SKILL.md` and
+enforced by `desk/build.py`. Since the 14 Nov 2026 memo each row needs a
+`sleeve` and `levels.breakBelow`, shots need an `upside` case and
+`milestones`, and the memo needs a `voices` section; `hunt` is optional.
+
+## Voice
+
+Short sentences. Plain words. Write the bull and bear cases so both can be
+believed. In the guide, "watch" names a trigger, never a price level. In the
+memo, the accumulate zone is a price range with its valuation logic and
+sizing; it is research support, not advice.
+
+## Moving to another agent (Codex, Antigravity)
+
+1. **Instructions:** both read `AGENTS.md` from the project root on their
+   own. Nothing to copy.
+2. **Routines:** both look for `SKILL.md` folders in `.agents/skills/`, which
+   already links to the four routines. When Claude is retired, move the real
+   folders from `.claude/skills/` into `.agents/skills/` and delete the links.
+3. **Mike's cross-project rules** live in `~/.claude/CLAUDE.md`. The parts
+   this project needs are in "Who you work for" above. For the rest, copy that
+   file to `~/.codex/AGENTS.md` (Codex) or `~/.gemini/GEMINI.md` (Antigravity).
+4. **Background jobs:** nothing to do. launchd runs plain Python with no AI.
+5. **The two AI runs:** recreate the digest (10:20 and 23:20 MYT) and the
+   weekly memo (Saturday 13:30 MYT) in the new tool's scheduler. Today's
+   prompts are in `~/.claude/scheduled-tasks/ai-desk-*/SKILL.md`. Pause the
+   Claude ones the same day so Telegram does not get two copies.
+6. **Claude-only steps inside the routines:**
+   - The phone copy (weekly-memo step 5b) publishes a private Claude artifact.
+     Without that tool, skip the step and say so in the Telegram note.
+   - "Open the screenshot with Read" means view the image with whatever the
+     tool has.
+   - The browser check uses a local server:
+     `python3 -m http.server 8791 --bind 127.0.0.1 --directory docs`, then
+     open `http://localhost:8791/#week`.
+7. **Memory:** Claude keeps notes on past decisions outside this repo. The
+   ones the desk needs are already in `desk/store/HANDOVER.md` and this file.
+8. **Test before switching:** run one digest by hand in the new tool and
+   compare it with the last Claude digest.

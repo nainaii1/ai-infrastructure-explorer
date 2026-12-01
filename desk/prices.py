@@ -24,7 +24,7 @@ import io
 import sys
 from datetime import date
 
-from common import LATEST_PRICES, PRICES_DIR, ROOT, http_get, now_iso, save_json
+from common import LATEST_PRICES, PRICES_DIR, ROOT, SITE, http_get, now_iso, save_json
 
 SHEET_CSV = ("https://docs.google.com/spreadsheets/d/"
              "1Zeqqq01H1KiSvJnNArm0kr2rcn-F3FV8uxYjjX8mihA/export?format=csv")
@@ -60,7 +60,7 @@ def snapshot():
 
 def guide_tickers():
     import json
-    raw = (ROOT / "data.js").read_text(encoding="utf-8")
+    raw = (SITE / "data.js").read_text(encoding="utf-8")
     d = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
     return [c["ticker"] for c in d["companies"] if c.get("listed", True)]
 
