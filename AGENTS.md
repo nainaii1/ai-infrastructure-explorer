@@ -47,12 +47,21 @@ One web page with two parts.
   them into a weekly memo: the supply-chain picture now and next, an
   accumulate list, the analyst bull/bear board, and a market wrap.
 
-The page is a night-first app with five pages: **This week** (the issue:
-verdict, calls, record, squeeze, dates; no holdings or amounts), **Record**,
-**My book** (private money and lanes), **Workings** (the full memo, folded)
-and **Guide** (Map, Narratives, Timeline, with a What's new block on top). On
-a computer it has a sidebar (pages on keys 1-5, the issue's index, the chain's
-11 layers); on a phone, a tab bar and large titles. Search with ⌘K or `/`.
+The page follows design D (1 Dec 2026), built from the house style's Nate Parrott
+study: warm paper and ink (Night mode keeps the same character), Newsreader heads,
+DM Sans and DM Mono, all built into `style.css`. Purple is the desk's own colour
+(its chip logo, its cursor, the live price, the product drawings); blue only marks
+selection; green and red only data. Five pages: **This week**, **Record**, **My book**
+(private money and lanes), **Workings** (the full memo, folded) and **Guide** (The chain,
+Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 layers drawn as
+the real thing it makes or runs on). A menu bar runs across the top on a computer; a tab bar sits at
+the bottom on a phone. Search with ⌘K or `/`.
+
+This week is a shared canvas: the analysts are named cursors gathered around what
+waits on you; a blue selection box with square handles marks that, and nothing else;
+each call opens on a field coloured by its state, its chart showing the analysts'
+cursors where they took a side, and a drawing of the thing the company makes. Then
+what changed, the record as ranked lists, a two-week calendar, and the case against.
 The public site has no `desk.js`, so it shows a public This week and Record
 from `desk-public.js`, then the Guide.
 

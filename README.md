@@ -9,26 +9,22 @@ AI agents (Claude, Codex, Antigravity): read `AGENTS.md` first.
 
 ## What it is
 
-Since 29 Nov 2026 the page is a night-first app (a Day/Night button switches;
-the choice is remembered). On a computer a left sidebar holds the pages (keys
-1-5), the issue's index and the chain's 11 layers; on a phone there is a tab bar
-at the bottom and large titles. Search with ⌘K or `/`. Company pages slide up
-as sheets. With the private `desk.js` present it has five pages. The public site
-has three: a public This week and Record (from `desk-public.js`: no holdings,
-amounts or price levels) and the Guide, which opens with a What's new block.
+Since 1 Dec 2026 the page follows design D: warm paper and ink (a Night button switches;
+the choice is remembered), with a chip logo and a little purple for the desk's own things.
+A menu bar runs across the top on a computer; on a phone there is a tab bar at the bottom.
+Search with ⌘K or `/`. Company pages slide up as sheets. With the private `desk.js` present
+it has five pages. The public site has three: a public This week and Record (from
+`desk-public.js`: no holdings, amounts or price levels) and the Guide.
 
-- **This week.** Opens with the analysts as stories (tap a circle to read each
-  one's week; read ones turn grey), a hero card and four tiles (record, next
-  date, bulls vs sceptics, a quote). A Brief / Full switch sets the depth. Then
-  the issue, top to bottom: (1) the verdict, built from the
-  tide and the calls' live states unless the memo writes its own, with the
-  memo's headline and anything that happened since; (2) what changed; (3) the
-  calls, at most five, each on a call sheet with a Frozen / Buy zone / Waiting
-  stamp, the case, a chart of price against its buy zone and break line, what
-  would prove it wrong, its named test and valuation; (4) the record, losses
-  included; (5) where the squeeze is (the chain layers the calls rest on);
-  (6) what decides it next and the dates coming up. It never shows holdings,
-  pots or amounts.
+- **This week.** A shared canvas. The analysts appear as named cursors, coloured by what
+  they did this week (long, raising cash, mixed, quiet; sceptic seats outlined), gathered
+  around what waits on you. A blue selection box with handles marks that one thing. Then
+  the calls, one at a time on a field coloured by its state (green in the buy zone, yellow
+  waiting, peach frozen): a drawing of what the company makes, the price chart with its buy
+  zone and break line, and the analysts' cursors sitting on the day and price they took a
+  side (point at one: what they said and how it has gone since). Then what changed, the
+  record as two ranked lists (each call, and whose stances have worked), the next two weeks
+  as a calendar, and the case against. It never shows holdings, pots or amounts.
 - **Record.** Every call against SMH: three headline numbers, each call's line
   against the index, the full scorecard (split-adjusted) and the zone history.
 - **My book.** Private: the tide, money and pots, today's actions, the fund,
@@ -39,21 +35,19 @@ amounts or price levels) and the Guide, which opens with a What's new block.
   test, the level lab, the market wrap, the pushback and the flags.
 - **Guide.** The field guide below: Map, Narratives and Timeline.
 
-- **Map.** Eleven layers from the buyers of compute at the top (labs,
-  hyperscalers, neoclouds) down through accelerators, systems, networking,
-  optics, memory, foundry, equipment, materials and power. Each layer states its
-  current constraint and what to watch. Lenses lay the desk over the chain:
-  **My book** (where your calls and holdings sit), **Analyst mood** (the
-  roster's live bull and bear stances per company) and **News flow** (logged
-  developments in the last 90 days). Click a company for its dossier: what it
-  does, why it matters in the chain, the bull and bear case, what would change
-  the picture, every sourced fact on file, and, when the desk has a view, its
-  call, a price chart against its zones and every analyst's current stance.
-- **Narratives.** The nine storylines (the memory squeeze, the laser shortage,
-  who is paying for the buildout, and so on), each with the case, the counter,
-  and the signposts that would settle it.
-- **Timeline.** Dated developments, newest first, every one with a source link.
-  Filter by narrative or search a ticker. Future dates show as upcoming.
+- **The chain.** An explainer of the eleven layers, from the labs that pay for compute down to
+  the power that runs it. It opens on a stack of the layers, each drawn as the real thing it
+  makes or runs on (a data centre, a GPU rack, an accelerator with its HBM, a server tray, a
+  switch, an optical module, a DRAM stick, a wafer, a lithography machine, substrates, a power
+  line), then what changed lately, then one chapter per layer: what it is, what is short now,
+  what would change it, and its companies. Tap a company for its dossier.
+- **Storylines.** An index of the nine stories with where each stands (building, consensus,
+  contested, fading) and how much the guide has logged lately, then each story in full: the
+  case against the counter, the signposts that would settle it, who it touches, the latest
+  developments.
+- **Timeline.** Every dated development, newest first, grouped by month, each with its source
+  type and a link to the source. Filter by storyline or by source (filing, company, press,
+  analyst).
 
 Every company and narrative has a link (`index.html#c/NVDA`,
 `index.html#n/memory-squeeze`) so a note can point at it.

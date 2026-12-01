@@ -163,45 +163,6 @@
     root.querySelectorAll('svg path.pl, svg path.cl').forEach(p => drawIO.observe(p));
   }
   // Top of the guide: the latest logged developments and, when a weekly note exists, its opening line.
-  function whatsNew() {
-    const latest = devs.filter(d => d.date <= today).slice(0, 4);
-    if (!latest.length) return '';
-    const note = window.DESK && DESK.memos && DESK.memos.length ? { date: DESK.memos[0].date, line: (DESK.memos[0].picture.now || [])[0] }
-      : window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length ? { date: DESK_PUBLIC.issues[0].date, line: DESK_PUBLIC.issues[0].now[0] } : null;
-    return `<section class="whatsnew"><div class="wn-head"><h2>What's new</h2><a href="#timeline">Full timeline →</a></div>
-      ${note && note.line ? `<p class="wn-note"><span class="wn-tag">Weekly note · ${fmtDate(note.date)}</span> ${lead(note.line)} <a href="#week">Read the note →</a></p>` : ''}
-      <ul class="wn-list">${latest.map(d => `<li><time>${fmtDate(d.date).replace(/ \d{4}$/, '')}</time><div><button class="wn-t" data-dev="${devs.indexOf(d)}">${esc(d.title)}</button>
-        <span class="wn-co">${d.companies.map(t => byTicker[t]).filter(Boolean).slice(0, 3).map(c => esc(c.listed === false ? c.name : c.ticker)).join(' · ')}</span></div></li>`).join('')}</ul></section>`;
-  }
-  function renderMap(q) {
-    const stats = {}; let max = 1;
-    D.layers.forEach(l => { stats[l.id] = layerStat(l); max = Math.max(max, stats[l.id].v); });
-    const heat = s => lens === 'plain' ? 0 : s.v / max;
-    const bar = `<div class="lens-bar" role="group" aria-label="Map lens">${Object.keys(LENSES).map(k => `<button data-lens="${k}" class="${lens === k ? 'on' : ''}">${LENSES[k].label}</button>`).join('')}<span class="lens-note">${esc(LENSES[lens].note)}</span></div>`;
-    const strip = q ? '' : `<div class="strip">${['demand', 'compute', 'supply'].map(st => `<div class="strip-stage" data-stage="${st}"><div class="strip-label">${st}</div><div class="strip-cells">${D.layers.filter(l => l.stage === st).map(l => {
-      const s = stats[l.id], tone = lens === 'mood' && s.v ? (s.net > 0 ? 'bull' : s.net < 0 ? 'bear' : 'split') : '';
-      return `<button class="cell${tone ? ' t-' + tone : ''}" data-layer="${esc(l.id)}" style="--h:${heat(s).toFixed(2)}" title="${esc(l.constraint)}"><b>${esc(l.name)}</b><span>${esc(s.text)}</span></button>`;
-    }).join('')}</div></div>`).join('<div class="strip-arrow" aria-hidden="true">→</div>')}</div>`;
-    const flow = q ? '' : flowMap(stats, heat);
-    const out = [];
-    let lastStage = null;
-    D.layers.forEach(l => {
-      const cos = D.companies.filter(c => c.layer === l.id && matches(c, q));
-      if (q && !cos.length) return;
-      if (lastStage && lastStage !== l.stage && !q) out.push('<div class="flow">▼ feeds into ▼</div>');
-      lastStage = l.stage;
-      out.push(`<section class="layer" data-stage="${esc(l.stage)}" id="layer-${esc(l.id)}">
-        <div class="layer-head">${icon(l.id, 22)}<h2>${esc(l.name)}</h2><span class="stage-tag">${esc(l.stage)}</span>${lens !== 'plain' ? `<span class="layer-stat">${esc(stats[l.id].text)}</span>` : ''}</div>
-        <p class="layer-summary">${esc(l.summary)}</p>
-        <p class="layer-constraint"><b>Constraint.</b> ${esc(l.constraint)}</p>
-        <div class="chips">${cos.map(c => chip(c, false, lensDeco(c.ticker))).join('')}</div>
-        <p class="layer-watch"><b>Watch:</b> ${esc(l.watch)}</p>
-      </section>`);
-    });
-    $('#map').innerHTML = (q ? '' : whatsNew()) + bar + flow + strip + (out.join('') || '<p class="empty">No company matches.</p>');
-    motion($('#map'));
-  }
-
   // ---------- narratives ----------
   // Pulse: developments per week over the last 12 weeks, for one narrative.
   const dayN = iso => Math.floor(Date.parse(iso) / 864e5);
@@ -222,28 +183,6 @@
       <div class="scroll"><table class="ovt"><thead><tr><th></th>${cols.map(n => `<th class="ovh"><span>${esc(SHORTN[n.id] || n.title)}</span></th>`).join('')}<th class="ovn">#</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${chip(r.c, true)}</td>${cols.map(n => `<td class="ovc">${r.ns.includes(n) ? `<i class="dot s-${esc(n.status)}" title="${esc(n.title)} · ${esc(n.status)}"></i>` : ''}</td>`).join('')}<td class="ovn">${r.ns.length}</td></tr>`).join('')}</tbody></table></div></section>`;
   }
-  function renderNarratives(openId) {
-    $('#narratives').innerHTML = `<p class="muted small ngrid-note">Bars count developments <b>this guide has logged</b> per week over 12 weeks. They show how much the guide has recorded on each storyline, not how much news exists; the latest entry is ${esc(fmtDate(devs[0].date))}.</p><div class="ngrid">${D.narratives.map(n => {
-      const p = pulse(n.id), lastDev = devs.find(d => d.narratives.includes(n.id));
-      return `<button class="ncard s-${esc(n.status)}" data-narr="${esc(n.id)}"><span class="pill ${esc(n.status)}">${esc(n.status)}</span><b>${esc(SHORTN[n.id] || n.title)}</b>${p.svg}<small>${p.total} logged in 12 weeks · ${p.dir === 'up' ? '▲ more logged lately' : p.dir === 'down' ? '▼ fewer logged lately' : '● steady'}</small><small class="muted">${n.companies.length} companies${lastDev ? ' · last ' + fmtDate(lastDev.date) : ''}</small></button>`;
-    }).join('')}</div>` + D.narratives.map(n => {
-      const recent = devs.filter(d => d.narratives.includes(n.id)).slice(0, 6), p = pulse(n.id);
-      return `<details class="narr" id="narr-${esc(n.id)}"${openId === n.id ? ' open' : ''}>
-        <summary><h2>${esc(n.title)}</h2><span class="pill ${esc(n.status)}">${esc(n.status)}</span><p>${esc(n.summary)}</p><div class="npulse">${p.svg}<span class="muted small">${p.total} logged in the last 12 weeks (${p.last4} in the last 4, ${p.prev4} in the 4 before)</span></div></summary>
-        <div class="narr-body">
-          <div class="two">
-            <div class="case"><h4>The case</h4><p>${esc(n.case)}</p></div>
-            <div class="counter"><h4>The counter</h4><p>${esc(n.counter)}</p></div>
-          </div>
-          <div class="block"><h4>Signposts</h4><ul>${n.signposts.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>
-          <div class="block"><h4>Companies</h4>${chipsFor(n.companies)}</div>
-          <div class="block"><h4>Recent developments</h4><ul class="devlist">${recent.map(d => `<li><time>${fmtDate(d.date)}</time>${esc(d.title)} <a href="${esc(d.source)}" target="_blank" rel="noopener">↗</a></li>`).join('') || '<li class="muted">None logged yet.</li>'}</ul>
-          <p style="margin-top:8px"><a href="#timeline/${esc(n.id)}">All developments in this narrative →</a></p></div>
-        </div>
-      </details>`;
-    }).join('') + overlap();
-  }
-
   // ---------- timeline ----------
   let tlNarr = '';
   // Lanes: one row per narrative, one dot per development, on a shared time axis. Click a dot to jump to it.
@@ -267,25 +206,160 @@
     return `<div class="scroll"><svg class="lanes" viewBox="0 0 ${W} ${H}" role="group" aria-label="Developments by narrative over time">${months}${rows}<line class="ltoday" x1="${tx}" x2="${tx}" y1="${T - 6}" y2="${H - 22}"/><text class="lm" x="${tx}" y="${H - 8}" text-anchor="middle">today</text></svg></div>
       <p class="muted small lanes-note">Each dot is one dated development. Click a dot to jump to it, or a storyline name to filter the list.</p>`;
   }
-  function renderTimeline(q) {
-    $('#tl-lanes').innerHTML = q ? '' : lanes();
-    $('#tl-filters').innerHTML = [`<button data-n="" class="${tlNarr ? '' : 'on'}">All</button>`]
-      .concat(D.narratives.map(n => `<button data-n="${esc(n.id)}" class="${tlNarr === n.id ? 'on' : ''}">${esc(n.title)}</button>`)).join('');
-    const list = devs.filter(d => (!tlNarr || d.narratives.includes(tlNarr)) &&
-      (!q || d.companies.some(t => byTicker[t] && matches(byTicker[t], q)) || d.title.toLowerCase().includes(q.toLowerCase())));
-    const out = []; let month = null;
-    list.forEach(d => {
-      const m = d.date.slice(0, 7);
-      if (m !== month) { month = m; out.push(`<div class="month">${d.date > today ? 'Upcoming · ' : ''}${fmtMonth(d.date)}</div>`); }
-      out.push(`<article class="dev${d.date > today ? ' future' : ''}" id="dev-${devs.indexOf(d)}">
-        <time datetime="${esc(d.date)}">${fmtDate(d.date)}</time>
-        <div><h3>${esc(d.title)}</h3><p>${esc(d.summary)}</p>
-          <div class="dev-meta">${d.companies.map(t => byTicker[t]).filter(Boolean).map(c => chip(c, true)).join('')}
-            ${d.narratives.map(id => byNarr[id] ? `<button class="tag" data-n="${esc(id)}">${esc(byNarr[id].title)}</button>` : '').join('')}
-            <a class="src" href="${esc(d.source)}" target="_blank" rel="noopener">${esc(srcLabel(d))} ↗</a></div>
-        </div></article>`);
+  // ---------- the guide, design D (1 Dec 2026): the chain from the money to the metal ----------
+  // One idea runs through the three pages: the chain as eleven layers, each drawn as the real thing it makes
+  // or runs on. The Chain page walks it top to bottom; Storylines are the arguments that move it; the
+  // Timeline is what changed and when. Every word comes from data.js; nothing here is a number of its own.
+  const LAYER_ART = { demand: 'hall', neoclouds: 'rack', accelerators: 'gpu', systems: 'server', networking: 'switch', optics: 'optic', memory: 'dram', foundry: 'wafer', equipment: 'litho', materials: 'substrate', power: 'pylon' };
+  const STAGE_LINE = { demand: ['Demand', 'Who pays for the compute'], compute: ['Compute', 'What the money builds'], supply: ['Supply', 'What it is made from, and runs on'] };
+  const layerArt = id => objSVG(LAYER_ART[id] || 'chip', (byLayer[id] || {}).name || id);
+  const pad2 = n => String(n).padStart(2, '0');
+  function firstSentence(s) { const m = /^(.+?[.;])(\s|$)/.exec(s || ''); return m ? m[1].replace(/[.;]$/, '') : s; }
+  function coTile(c) {
+    const ini = () => c.name.replace(/\(.*\)/, '').split(/[\s-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+    const lab = c.listed === false || /^\d/.test(c.ticker) ? ini() : shortT(c.ticker).slice(0, 4);
+    return `<span class="co-tile st-${esc((byLayer[c.layer] || {}).stage || 'supply')}" aria-hidden="true">${esc(lab)}</span>`;
+  }
+  function news90(t) { return lensIndex().news[t] || 0; }
+  // Private only: what the desk thinks of a name, as quiet marks (holdings hide with "Hide holdings").
+  function deskMark(t) {
+    if (!(window.DESK && DESK.memos && DESK.memos.length)) return '';
+    const L = lensIndex(), act = L.act[t], m = L.mood[t];
+    const a = act ? `<span class="dk dk-${esc(act)}">${esc(ACT_SHORT[act] || act)}</span>` : '';
+    const md = m ? `<span class="mood" title="${esc(m.who.join(', '))}">${m.bull ? `<i class="mb"></i>${m.bull}` : ''}${m.bear ? `<i class="mr"></i>${m.bear}` : ''}${m.mixed ? `<i class="mm"></i>${m.mixed}` : ''}</span>` : '';
+    return a + md;
+  }
+  const SRC_ICON = {
+    filing: '<path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5M9.5 12.5h6M9.5 16h6"/>',
+    company: '<path d="M4 20.5h16M6 20.5V8l6-4 6 4v12.5"/><path d="M10 20.5v-5h4v5M9.5 10.5h1M13.5 10.5h1"/>',
+    press: '<rect x="3.5" y="5" width="14" height="15" rx="1.5"/><path d="M17.5 9h3v9.5a1.5 1.5 0 0 1-3 0M6.5 9h8M6.5 12.5h8M6.5 16h5"/>',
+    analyst: '<path d="M4 19.5h16"/><path d="M6 15.5l4-4 3 3 5-6"/><circle cx="18" cy="8.5" r="1.2"/>'
+  };
+  const SRC_WORD = { filing: 'Filing', company: 'Company release', press: 'Press', analyst: 'Analyst' };
+  const srcIcon = t => `<svg class="ic src-ic" viewBox="0 0 24 24" aria-hidden="true">${SRC_ICON[t] || SRC_ICON.press}</svg>`;
+
+  function renderMap(q) {
+    const L = lensIndex();
+    const cos = l => D.companies.filter(c => c.layer === l.id && matches(c, q));
+    const layerNews = l => D.companies.filter(c => c.layer === l.id).reduce((s, c) => s + (L.news[c.ticker] || 0), 0);
+    let idx = 0;
+    const stack = q ? '' : `<figure class="g-stack" aria-label="The chain, from the labs at the top to power at the bottom">
+        <span class="gs-flow" aria-hidden="true"><i></i></span>
+        ${['demand', 'compute', 'supply'].map(st => `<div class="gs-stage"><span class="gs-lab">${STAGE_LINE[st][0]}</span>
+          ${D.layers.filter(l => l.stage === st).map(l => `<button class="slab st-${st}" type="button" data-layer="${esc(l.id)}" style="--i:${idx++}">
+            <span class="slab-art">${layerArt(l.id)}</span><span class="slab-t"><b>${esc(l.name)}</b><small>${esc(firstSentence(l.constraint))}</small></span>
+            <span class="slab-n" title="Companies on this layer in the guide">${cos(l).length}</span></button>`).join('')}</div>`).join('')}
+        <figcaption>Money flows down the chain; what is short flows back up as price. Tap a layer to read it.</figcaption></figure>`;
+    const latest = devs.filter(d => d.date <= today).slice(0, 3);
+    const note = window.DESK && DESK.memos && DESK.memos.length ? { date: DESK.memos[0].date, line: (DESK.memos[0].picture.now || [])[0] }
+      : window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length ? { date: DESK_PUBLIC.issues[0].date, line: (DESK_PUBLIC.issues[0].now || [])[0] } : null;
+    const hero = q ? `<section class="g-hero g-hero-s"><div class="dwrap"><p class="dateline">Searching the guide</p><h1>Companies matching “${esc(q)}”</h1></div></section>` : `
+      <section class="g-hero canvasbg"><div class="dwrap g-hero-in">
+        <div class="g-hero-text">
+          <p class="dateline">The guide, updated ${fmtDate(D.meta.updated)}</p>
+          <h1>The AI supply chain, <span class="g">from the money to the metal</span></h1>
+          <p class="lede">${D.layers.length} layers, from the labs that pay for compute down to the power that runs it. Each one says what is short right now, what would change it, and who sits on it.</p>
+          <dl class="g-facts"><div><dt>Layers</dt><dd>${D.layers.length}</dd></div><div><dt>Companies</dt><dd>${D.companies.length}</dd></div><div><dt>Storylines</dt><dd>${D.narratives.length}</dd></div><div><dt>Dated developments</dt><dd>${D.developments.length}</dd></div></dl>
+          <div class="actions"><button class="btn" type="button" data-layer="${esc(D.layers[0].id)}">Walk the chain</button><a class="btn-2" href="#narratives">Read the storylines</a></div>
+        </div>
+        ${stack}
+      </div></section>
+      <section class="g-new"><div class="dwrap">
+        <div class="g-new-h"><h2>What changed lately</h2><a class="a-more" href="#timeline">The full timeline</a></div>
+        <div class="g-new-grid">${latest.map(d => `<button class="g-card" type="button" data-dev="${devs.indexOf(d)}"><span class="g-card-top">${srcIcon(d.sourceType)}<span>${esc(SRC_WORD[d.sourceType] || 'Source')}, ${fmtDate(d.date)}</span></span><b>${esc(d.title)}</b><small>${d.companies.map(t => byTicker[t]).filter(Boolean).slice(0, 4).map(c => esc(c.listed === false ? c.name : shortT(c.ticker))).join(', ')}</small></button>`).join('')}</div>
+        ${note && note.line ? `<p class="g-note"><span>From the weekly note of ${fmtDate(note.date)}</span> ${lead(note.line)} <a class="a-more" href="#week">Read the note</a></p>` : ''}
+      </div></section>`;
+    const out = []; let lastStage = null, n = 0;
+    D.layers.forEach((l, i) => {
+      const list = cos(l);
+      if (q && !list.length) return;
+      if (!q && l.stage !== lastStage) {
+        lastStage = l.stage;
+        out.push(`<div class="g-stagebar"><div class="dwrap"><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span><h2>${STAGE_LINE[l.stage][1]}</h2><p>${D.layers.filter(x => x.stage === l.stage).map(x => esc(x.name)).join(', ')}</p></div></div>`);
+      }
+      n++;
+      const nn = layerNews(l);
+      out.push(`<section class="g-layer" id="layer-${esc(l.id)}" data-stage="${esc(l.stage)}"><div class="dwrap g-layer-in">
+        <aside class="g-l-side"><span class="g-l-num">${pad2(i + 1)}<small> of ${D.layers.length}</small></span><div class="g-l-art">${layerArt(l.id)}</div>
+          <p class="g-l-meta"><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span>${list.length} companies${nn ? `, ${nn} developments in 90 days` : ''}</p></aside>
+        <div class="g-l-main">
+          <h2>${esc(l.name)}</h2>
+          <p class="g-l-sum">${esc(l.summary)}</p>
+          <div class="g-call"><div class="g-c"><h3><i class="gc-dot short"></i>What is short now</h3><p>${esc(l.constraint)}</p></div><div class="g-c"><h3><i class="gc-dot watch"></i>What would change it</h3><p>${esc(l.watch)}</p></div></div>
+          <div class="co-list">${list.map(c => `<button class="co-row" type="button" data-t="${esc(c.ticker)}">${coTile(c)}<span class="co-n"><b>${esc(c.name)}</b><small>${c.listed === false ? 'Private' : esc(c.ticker)}, ${esc(c.hq)}</small></span><span class="co-what">${esc(c.what)}</span><span class="co-x">${deskMark(c.ticker)}${news90(c.ticker) ? `<span class="co-news">${news90(c.ticker)} new</span>` : ''}<svg class="ic co-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>`).join('')}</div>
+        </div></div></section>`);
     });
-    $('#timeline').innerHTML = out.join('') || '<p class="empty">Nothing matches.</p>';
+    $('#map').innerHTML = `<div class="guide">${hero}${out.join('') || '<p class="empty dwrap">No company matches.</p>'}</div>`;
+  }
+
+  // ---------- storylines ----------
+  const STATUS_WORD = { building: 'Building', consensus: 'Consensus', contested: 'Contested', fading: 'Fading' };
+  const statusPill = s => `<span class="st-pill s-${esc(s)}"><i></i>${esc(STATUS_WORD[s] || s)}</span>`;
+  function renderNarratives(openId) {
+    const by = {}; D.narratives.forEach(n => { by[n.status] = (by[n.status] || 0) + 1; });
+    const counts = ['building', 'consensus', 'contested', 'fading'].filter(s => by[s]).map(s => `${by[s]} ${STATUS_WORD[s].toLowerCase()}`).join(', ');
+    const lastOf = id => devs.find(d => d.narratives.includes(id) && d.date <= today);
+    $('#narratives').innerHTML = `<div class="guide">
+      <section class="g-hero canvasbg g-hero-s"><div class="dwrap g-hero-row">
+        <div><p class="dateline">The guide</p><h1>Storylines, <span class="g">the arguments that move the chain</span></h1>
+          <p class="lede">${D.narratives.length} stories that explain most of what happens on the chain: ${counts}. Each is written both ways, with the signposts that would settle it.</p></div>
+        <div class="g-hero-art">${layerArt('memory')}${layerArt('optics')}${layerArt('power')}</div>
+      </div></section>
+      <section class="g-sec"><div class="dwrap">
+        <div class="g-index" role="table" aria-label="Every storyline">
+          <div class="gi-row gi-head" role="row"><span role="columnheader">Storyline</span><span role="columnheader">Where it stands</span><span role="columnheader">Logged, last 12 weeks</span><span role="columnheader">Latest</span></div>
+          ${D.narratives.map(n => { const p = pulse(n.id), ld = lastOf(n.id); return `<button class="gi-row" type="button" role="row" data-narr="${esc(n.id)}"><span role="cell"><b>${esc(n.title)}</b><small>${esc(firstSentence(n.summary))}</small></span><span role="cell">${statusPill(n.status)}</span><span role="cell" class="gi-pulse">${p.svg}<small>${p.total}</small></span><span role="cell" class="gi-date">${ld ? fmtDate(ld.date) : '—'}</span></button>`; }).join('')}
+        </div>
+        <p class="g-fine">The bars count developments this guide has logged per week, not how much news exists.</p>
+      </div></section>
+      ${D.narratives.map(n => {
+        const recent = devs.filter(d => d.narratives.includes(n.id) && d.date <= today).slice(0, 4);
+        return `<article class="g-story" id="narr-${esc(n.id)}"><div class="dwrap">
+          <header class="gs-head">${statusPill(n.status)}<h2>${esc(n.title)}</h2><p>${esc(n.summary)}</p></header>
+          <div class="gs-debate"><div class="gs-case"><h3>The case</h3><p>${esc(n.case)}</p></div><div class="gs-counter"><h3>The counter</h3><p>${esc(n.counter)}</p></div></div>
+          <div class="gs-grid">
+            <div><h3>What would settle it</h3><ol class="gs-sign">${n.signposts.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>
+            <div><h3>Who it touches</h3><div class="gs-cos">${n.companies.map(t => byTicker[t]).filter(Boolean).map(c => `<button class="gs-co ch-name" type="button" data-t="${esc(c.ticker)}">${coTile(c)}<span>${esc(c.name)}</span></button>`).join('')}</div>
+              <h3 class="gs-h-rec">Latest developments</h3><ul class="gs-rec">${recent.map(d => `<li><button type="button" data-dev="${devs.indexOf(d)}"><time>${fmtDate(d.date)}</time>${esc(d.title)}</button></li>`).join('') || '<li class="muted">None logged yet.</li>'}</ul>
+              <button class="a-more gs-all" type="button" data-n="${esc(n.id)}">Every development in this storyline</button></div>
+          </div></div></article>`;
+      }).join('')}
+      <section class="g-sec g-overlap"><div class="dwrap">${overlap()}</div></section>
+    </div>`;
+    if (openId) { const el = document.getElementById('narr-' + openId); if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 0); }
+  }
+
+  // ---------- timeline ----------
+  let tlSrc = '';
+  function renderTimeline(q) {
+    $('#tl-lanes').innerHTML = ''; $('#tl-filters').innerHTML = '';
+    const list = devs.filter(d => (!tlNarr || d.narratives.includes(tlNarr)) && (!tlSrc || d.sourceType === tlSrc) &&
+      (!q || d.companies.some(t => byTicker[t] && matches(byTicker[t], q)) || d.title.toLowerCase().includes(q.toLowerCase())));
+    const months = []; list.forEach(d => { const m = d.date.slice(0, 7); let g = months[months.length - 1]; if (!g || g.m !== m) months.push(g = { m, ds: [] }); g.ds.push(d); });
+    const srcCount = t => devs.filter(d => (!tlNarr || d.narratives.includes(tlNarr)) && d.sourceType === t).length;
+    $('#timeline').innerHTML = `<div class="guide">
+      <section class="g-hero canvasbg g-hero-s"><div class="dwrap g-hero-row">
+        <div><p class="dateline">The guide</p><h1>Timeline, <span class="g">what changed and when</span></h1>
+          <p class="lede">Every dated development this guide has logged, newest first: ${D.developments.length} so far, each with the filing, release or report behind it.</p></div>
+        <div class="g-hero-art">${layerArt('foundry')}${layerArt('accelerators')}${layerArt('demand')}</div>
+      </div></section>
+      <div class="g-filters"><div class="dwrap">
+        <label class="g-sel"><span>Storyline</span><select id="tl-narr"><option value="">All storylines</option>${D.narratives.map(n => `<option value="${esc(n.id)}"${tlNarr === n.id ? ' selected' : ''}>${esc(n.title)}</option>`).join('')}</select></label>
+        <div class="g-seg" role="group" aria-label="Source">${[['', 'All sources']].concat(Object.keys(SRC_WORD).map(k => [k, SRC_WORD[k]])).map(([k, w]) => `<button type="button" data-src="${k}" aria-pressed="${tlSrc === k}">${k ? srcIcon(k) : ''}${esc(w)}${k ? `<small>${srcCount(k)}</small>` : ''}</button>`).join('')}</div>
+        <span class="g-count">${list.length} shown</span>
+      </div></div>
+      <section class="g-sec g-tl"><div class="dwrap">
+        ${months.map(g => `<div class="g-month"><h2 class="g-mh">${fmtMonth(g.m + '-01')}<small>${g.ds.length} logged</small></h2>
+          ${g.ds.map(d => `<article class="g-dev${d.date > today ? ' future' : ''}" id="dev-${devs.indexOf(d)}">
+            <div class="gd-date"><b>${+d.date.slice(8)}</b><small>${MONTHS[+d.date.slice(5, 7) - 1]}</small></div>
+            <div class="gd-spine" aria-hidden="true"><i class="src-${esc(d.sourceType)}">${srcIcon(d.sourceType)}</i></div>
+            <div class="gd-body"><p class="gd-src">${esc(SRC_WORD[d.sourceType] || 'Source')}, ${esc(host(d.source))}</p><h3>${esc(d.title)}</h3><p>${esc(d.summary)}</p>
+              <div class="gd-meta">${d.companies.map(t => byTicker[t]).filter(Boolean).map(c => `<button class="gd-co ch-name" type="button" data-t="${esc(c.ticker)}">${esc(c.listed === false ? c.name : shortT(c.ticker))}</button>`).join('')}${d.narratives.map(id => byNarr[id] ? `<button class="gd-n" type="button" data-n="${esc(id)}">${esc(byNarr[id].title)}</button>` : '').join('')}<a class="gd-link" href="${esc(d.source)}" target="_blank" rel="noopener">Read the source</a></div></div>
+          </article>`).join('')}</div>`).join('') || '<p class="empty">Nothing matches.</p>'}
+      </div></section></div>`;
+    const sel = $('#tl-narr');
+    if (sel) sel.addEventListener('change', () => { tlNarr = sel.value; history.replaceState(null, '', '#timeline' + (tlNarr ? '/' + tlNarr : '')); renderTimeline(q); });
+    $('#timeline').querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => { tlSrc = b.dataset.src; renderTimeline(q); }));
   }
 
   // ---------- desk (weekly memo, generated into desk.js by desk/build.py) ----------
@@ -340,38 +414,120 @@
     return { m5, b5, stretched: m5 > STRETCH };
   }
 
-  // Hover layer: every chart registers its series; one tooltip serves them all.
+  // ---------- charts (1 Dec 2026) ----------
+  // Big charts are drawn at their box's real width (fitBox + fitCharts), so text stays 11px and lines 2px at
+  // any size. One hover layer serves every chart: a crosshair that snaps to the nearest close, one tooltip
+  // (values first), and on the calls chart the nearest line lit while the others step back.
   const CHARTS = {}; let chartSeq = 0;
   function regChart(spec) { const id = 'ch' + (++chartSeq); CHARTS[id] = spec; return id; }
+  const FITS = {}; let fitSeq = 0;
+  function fitBox(cls, draw, o, before, after) {
+    const id = 'f' + (++fitSeq); FITS[id] = { draw, o, w: o.w };
+    return `<div class="chart ${cls}" data-fit="${id}">${before || ''}<div class="chart-svg">${draw(o.w, o)}</div>${after || ''}</div>`;
+  }
+  function fitCharts() {
+    document.querySelectorAll('.chart[data-fit]').forEach(el => {
+      const f = FITS[el.dataset.fit], box = el.querySelector('.chart-svg'); if (!f || !box) return;
+      const w = Math.round(box.clientWidth);
+      if (w > 80 && Math.abs(w - f.w) > 4) { f.w = w; box.innerHTML = f.draw(w, f.o); }
+    });
+  }
+  let fitQueued = false;
+  function queueFit() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitCharts(); }); }
+  const RANGES = [['1M', 22], ['3M', 65], ['6M', 130], ['All', 9999]];
+  function rangeCtl(days) {
+    const on = RANGES.reduce((b, r) => Math.abs(r[1] - days) < Math.abs(b[1] - days) ? r : b);
+    return `<div class="chart-rng" role="group" aria-label="Time range">${RANGES.map(r => `<button type="button" data-days="${r[1]}" aria-pressed="${r === on}">${r[0]}</button>`).join('')}</div>`;
+  }
+  function onRange(e) {
+    const b = e.target.closest && e.target.closest('.chart-rng button'); if (!b) return;
+    const el = b.closest('.chart[data-fit]'), f = el && FITS[el.dataset.fit]; if (!f) return;
+    e.preventDefault(); e.stopPropagation();
+    f.o.days = +b.dataset.days;
+    el.querySelectorAll('.chart-rng button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    el.querySelector('.chart-svg').innerHTML = f.draw(f.w, f.o);
+  }
+  function niceStep(span, n) { const raw = span / n || 1, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+  function tickFmt(v, step) { return (Math.abs(v) < step / 1e6 ? 0 : v).toLocaleString('en-US', { maximumFractionDigits: step >= 1 ? 0 : step >= 0.1 ? 1 : 2 }); }
+  // Keep labels near their own y, at least `gap` apart, inside [top, bottom].
+  function spread(items, gap, top, bottom) {
+    items.sort((a, b) => a.y - b.y);
+    items.forEach((it, i) => { it.ly = Math.max(it.y, top); if (i && it.ly - items[i - 1].ly < gap) it.ly = items[i - 1].ly + gap; });
+    for (let i = items.length - 1; i >= 0; i--) { const lim = i === items.length - 1 ? bottom : items[i + 1].ly - gap; if (items[i].ly > lim) items[i].ly = lim; }
+    return items;
+  }
+  const TXW = 6.7; // px per character of 11px mono, for sizing tags and gutters
+  function hairs(T, Bt) { return `<line class="hair" x1="0" x2="0" y1="${T}" y2="${Bt}" opacity="0"/><line class="hair-y" x1="0" x2="0" y1="0" y2="0" opacity="0"/><circle class="hdot" r="4" cx="0" cy="0" opacity="0"/>`; }
+  function monthTicks(ts, x, yText, xMax) {
+    let out = '', last = -99;
+    if (ts.length <= 30) {
+      const every = Math.max(1, Math.round(ts.length / 4));
+      ts.forEach((tm, i) => { if (i % every || i === 0) return; const d = new Date(tm).toISOString().slice(0, 10), tx = x(tm); if (tx < xMax - 18) out += `<text class="xt" x="${tx.toFixed(1)}" y="${yText}">${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]}</text>`; });
+      return out;
+    }
+    let mo = '';
+    ts.forEach((tm, i) => { const m = new Date(tm).toISOString().slice(0, 7); if (m === mo) return; mo = m; const tx = x(tm); if (i > 1 && tx - last > 34 && tx < xMax - 14) { last = tx; out += `<text class="xt" x="${tx.toFixed(1)}" y="${yText}">${MONTHS[+m.slice(5) - 1]}</text>`; } });
+    return out;
+  }
+
+  function clearHover() {
+    document.querySelectorAll('svg[data-ch] .hair, svg[data-ch] .hair-y, svg[data-ch] .hdot').forEach(h => h.setAttribute('opacity', 0));
+    document.querySelectorAll('svg.hlon').forEach(s => s.classList.remove('hlon'));
+    document.querySelectorAll('[data-s].hl').forEach(g => g.classList.remove('hl'));
+  }
+  function lightSeries(svg, i) {
+    svg.classList.add('hlon');
+    const box = svg.closest('.chart') || svg;
+    box.querySelectorAll('[data-s]').forEach(g => g.classList.toggle('hl', g.dataset.s === String(i)));
+  }
   function onChartMove(e) {
+    const tip = $('#tip'); if (!tip) return;
+    const leg = e.target.closest && e.target.closest('.legend [data-s]');
+    if (leg) { const svg = leg.closest('.chart') && leg.closest('.chart').querySelector('svg[data-ch]'); clearHover(); if (svg) lightSeries(svg, leg.dataset.s); tip.hidden = true; return; }
     const svg = e.target.closest && e.target.closest('svg[data-ch]');
-    const tip = $('#tip');
-    if (!svg) { if (!tip.hidden) { tip.hidden = true; document.querySelectorAll('.hair').forEach(h => h.setAttribute('opacity', 0)); } return; }
+    if (!svg) { if (!tip.hidden || document.querySelector('svg.hlon')) { tip.hidden = true; clearHover(); } return; }
     const c = CHARTS[svg.dataset.ch]; if (!c) return;
-    const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * c.W;
+    const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * c.W, vy = (e.clientY - r.top) / r.height * c.H;
     const tm = c.t0 + (Math.max(c.x0, Math.min(c.x1, vx)) - c.x0) / (c.x1 - c.x0) * (c.t1 - c.t0);
-    const rows = c.series.map(s => {
+    const rows = c.series.map((s, i) => {
       let best = null; s.pts.forEach(p => { if (!best || Math.abs(p[0] - tm) < Math.abs(best[0] - tm)) best = p; });
-      return best && Math.abs(best[0] - tm) < 6 * 864e5 ? { s, p: best } : null;
+      return best && Math.abs(best[0] - tm) < 6 * 864e5 ? { s, i, p: best } : null;
     }).filter(Boolean);
-    if (!rows.length) { tip.hidden = true; return; }
-    const at = rows[0].p[0], hx = c.x0 + (at - c.t0) / (c.t1 - c.t0) * (c.x1 - c.x0);
+    if (!rows.length) { tip.hidden = true; clearHover(); return; }
+    const at = rows[0].p[0], hx = c.x(at);
     const hair = svg.querySelector('.hair'); if (hair) { hair.setAttribute('x1', hx); hair.setAttribute('x2', hx); hair.setAttribute('opacity', 1); }
+    let lit = rows[0];
+    if (rows.length > 1) { lit = rows.reduce((b, rw) => Math.abs(c.y(rw.p[1]) - vy) < Math.abs(c.y(b.p[1]) - vy) ? rw : b); lightSeries(svg, lit.i); }
+    const hy = c.y(lit.p[1]), hyl = svg.querySelector('.hair-y'), dot = svg.querySelector('.hdot');
+    if (hyl && rows.length === 1) { hyl.setAttribute('x1', c.x0); hyl.setAttribute('x2', c.x1); hyl.setAttribute('y1', hy); hyl.setAttribute('y2', hy); hyl.setAttribute('opacity', 1); }
+    if (dot) { dot.setAttribute('cx', c.x(lit.p[0])); dot.setAttribute('cy', hy); dot.setAttribute('opacity', 1); dot.style.stroke = lit.s.color || ''; }
+    const list = rows.length > 1 ? rows.slice().sort((a, b) => b.p[1] - a.p[1]) : rows;
     tip.innerHTML = `<div class="tip-d">${fmtDate(new Date(at).toISOString().slice(0, 10))}</div>` +
-      rows.map(({ s, p }) => `<div>${s.color ? `<span class="sw" style="background:${s.color}"></span>` : ''}${esc(s.label)} <b>${c.fmt(p[1])}</b></div>`).join('');
+      list.map(({ s, p }) => `<div class="tip-r${rows.length > 1 && s === lit.s ? ' on' : ''}">${s.color ? `<span class="sw" style="background:${s.color}"></span>` : ''}<b>${c.fmt(p[1])}</b><span>${esc(s.label)}</span></div>`).join('') +
+      (c.note ? `<div class="tip-n">${esc(c.note(lit.p[1]))}</div>` : '');
     tip.hidden = false;
-    const tw = tip.offsetWidth, left = e.clientX + 14 + tw > window.innerWidth ? e.clientX - tw - 14 : e.clientX + 14;
-    tip.style.left = left + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const left = e.clientX + 16 + tw > window.innerWidth ? e.clientX - tw - 16 : e.clientX + 16;
+    const top = e.clientY + 16 + th > window.innerHeight ? e.clientY - th - 16 : e.clientY + 16;
+    tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
   }
 
   // Price against the desk's zones: bands for add / buy / hold / stop adding / trim, the close as a line.
   // o = { w, h, days, labels, call, tight, focus } · tight: scale to the closes and the buy line only (sparklines)
   // focus (the issue's call sheets): closes, the buy zone and the break line; no averages, no far-off stop or trim
+  // With `labels` the chart sits in a fitBox with a 1M / 3M / 6M / All switch and price tags in a right gutter.
   function zoneChart(t, lv, o) {
+    if (!o.labels) return zoneSvg(t, lv, o);
+    if (!lv || closes(t, o.days || 130).length < 5) return '';
+    const base = Object.assign({}, o);
+    const draw = (w, oo) => zoneSvg(t, lv, Object.assign({}, oo, { w, h: Math.round(Math.max(base.h * .9, Math.min(base.h * 1.3, base.h * w / base.w))) }));
+    return fitBox('zchart', draw, base, rangeCtl(o.days || 130));
+  }
+  const ZTAG = { add: 'Add', buy: 'Buy', stop: 'Stop', trim: 'Trim', break: 'Break', revisit: 'Revisit' };
+  function zoneSvg(t, lv, o) {
     const bars = closes(t, o.days || 130);
     if (bars.length < 5 || !lv) return '';
-    const watch = lv.action === 'watch' || lv.stopAbove == null;
-    const W = o.w, H = o.h, L = 2, R = o.labels ? 96 : 3, T = 6, B = o.labels ? 18 : 3;
+    const big = !!o.labels, watch = lv.action === 'watch' || lv.stopAbove == null;
     const ts = bars.map(b => Date.parse(b[0])), vs = bars.map(b => b[1]);
     const buy = lv.buyBelow, add = lv.addBelow != null ? lv.addBelow : buy, top = lv.stopAbove || buy, trim = lv.trimAbove;
     const brk = o.focus ? lv.breakBelow : null;
@@ -381,7 +537,7 @@
     if (callRef) { lo = Math.min(lo, callRef); hi = Math.max(hi, callRef); }
     const trimIn = !o.tight && !o.focus && trim != null && trim <= hi * 1.2;
     if (trimIn) hi = Math.max(hi, trim);   // never let the line leave the frame
-    const TA = o.labels && !o.focus && K && K.ta && K.ta.names ? K.ta.names[t] : null;
+    const TA = big && !o.focus && K && K.ta && K.ta.names ? K.ta.names[t] : null;
     const d0 = bars[0][0];
     const maRows = TA ? TA.support.concat(TA.resistance).filter(r => r.series && /^SMA (50|200)d$/.test(r.label)) : [];
     const tested = TA ? TA.support.filter(r => r.n > 0).slice(0, 2) : [];
@@ -389,7 +545,14 @@
       maRows.forEach(r => r.series.forEach(([d, v]) => { if (d >= d0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
       tested.forEach(r => { lo = Math.min(lo, r.value); hi = Math.max(hi, r.value); });
     }
-    const pad = (hi - lo) * 0.07; lo -= pad; hi += pad;
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const last = vs[vs.length - 1];
+    // The levels drawn and tagged, and the gutter wide enough for the longest tag.
+    const lvls = !big ? [] : (watch ? [['revisit', buy]] : [['add', add], ['buy', buy]].concat(o.focus ? [] : [['stop', top]], trimIn ? [['trim', trim]] : [], brk != null ? [['break', brk]] : []))
+      .filter((v, i, arr) => v[1] != null && arr.findIndex(z => z[1] === v[1]) === i);
+    const tagTxt = (k, v) => k === 'now' ? num(v) : `${ZTAG[k]} ${num(v)}`;
+    const W = o.w, H = o.h, L = big ? 0 : 2, T = big ? 10 : 6, B = big ? 24 : 3;
+    const R = big ? Math.max(64, Math.round(Math.max(...lvls.map(([k, v]) => tagTxt(k, v).length), tagTxt('now', last).length) * TXW + 22)) : 3;
     const t0 = ts[0], t1 = ts[ts.length - 1];
     const x = tm => L + (tm - t0) / (t1 - t0 || 1) * (W - L - R);
     const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
@@ -398,32 +561,36 @@
     const bands = watch ? band(lo, buy, 'z-buy')
       : band(lo, add, 'z-add') + band(add, buy, 'z-buy') + band(buy, top, 'z-hold') + band(top, trim != null ? trim : hi, 'z-above') + (trim != null ? band(trim, hi, 'z-trim') : '');
     const line = vs.map((v, i) => `${i ? 'L' : 'M'}${x(ts[i]).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-    const last = vs[vs.length - 1];
-    let labels = '', ticks = '', callMark = '';
-    if (o.labels) {
-      const lvls = (watch ? [['revisit', buy]] : [['add', add], ['buy', buy]].concat(o.focus ? [] : [['stop', top]], trimIn ? [['trim', trim]] : [], brk != null ? [['break', brk]] : []))
-        .filter((v, i, arr) => arr.findIndex(z => z[1] === v[1]) === i)
-        .map(([k, v]) => ({ k, v, y: y(v) })).sort((a, b) => a.y - b.y);
-      for (let i = 1; i < lvls.length; i++) if (lvls[i].y - lvls[i - 1].y < 12) lvls[i].y = lvls[i - 1].y + 12;
-      labels = lvls.map(l => `<line class="lvl${l.k === 'break' ? ' brk' : ''}" x1="${L}" x2="${W - R}" y1="${y(l.v).toFixed(1)}" y2="${y(l.v).toFixed(1)}"/><text class="lt${l.k === 'break' ? ' brk' : ''}" x="${W - R + 6}" y="${(l.y + 3.5).toFixed(1)}">${esc(l.k)} ${num(l.v)}</text>`).join('') +
-        (trim != null && !trimIn && !o.focus ? `<text class="lt" x="${W - R + 6}" y="${T + 8}">trim ${num(trim)} ↑</text>` : '');
-      let mo = '';
-      bars.forEach((b, i) => { const m = b[0].slice(0, 7); if (m !== mo) { mo = m; if (i > 2) ticks += `<line class="mt" x1="${x(ts[i]).toFixed(1)}" x2="${x(ts[i]).toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="xt" x="${x(ts[i]).toFixed(1)}" y="${H - 4}">${MONTHS[+m.slice(5) - 1]}</text>`; } });
-      if (callRef && Date.parse(o.call.opened) >= t0) {
-        const ox = x(Date.parse(o.call.opened));
-        callMark = `<line class="cm" x1="${ox.toFixed(1)}" x2="${ox.toFixed(1)}" y1="${T}" y2="${H - B}"/><circle class="cmd" cx="${ox.toFixed(1)}" cy="${y(callRef).toFixed(1)}" r="4"/><text class="lt cmt" x="${(ox + 6).toFixed(1)}" y="${H - B - 5}">call opened ${num(callRef)}</text>`;
-      }
+    const pts = ts.map((tm, i) => [tm, vs[i]]);
+    const id = regChart({ W, H, x0: L, x1: W - R, t0, t1, x, y, series: [{ label: shortT(t), pts }],
+      fmt: v => num(v) + (lv.currency ? ' ' + lv.currency : ''),
+      note: big && buy ? v => `${v >= buy ? '+' : ''}${((v / buy - 1) * 100).toFixed(1)}% vs the ${watch ? 'revisit' : 'buy'} line` : null });
+    const aria = `${esc(nameOf(t))}: ${bars.length} daily closes against the desk's zones; last ${num(last)}`;
+    if (!big) {
+      return `<svg class="zc" data-ch="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${aria}">${bands}<path class="pl" d="${line}"/><circle class="pd" cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="3"/>${hairs(T, H - B)}</svg>`;
     }
-    function taOverlay() {
-      if (!TA) return '';
-      const mas = maRows.map(r => { const pts = r.series.filter(([d]) => d >= d0); return pts.length > 1 ? `<path class="ma ma${r.label.match(/\d+/)[0]}" d="${pts.map(([d, v], i) => `${i ? 'L' : 'M'}${x(Date.parse(d)).toFixed(1)} ${y(v).toFixed(1)}`).join('')}"/><text class="mal" x="${(x(Date.parse(pts[pts.length - 1][0])) - 4).toFixed(1)}" y="${(y(pts[pts.length - 1][1]) - 5).toFixed(1)}" text-anchor="end">${esc(r.label.replace('SMA ', ''))} MA</text>` : ''; }).join('');
-      const tl = tested.map(r => `<line class="tl" x1="${L}" x2="${W - R}" y1="${y(r.value).toFixed(1)}" y2="${y(r.value).toFixed(1)}"/><text class="tlt" x="${L + 6}" y="${(y(r.value) - 5).toFixed(1)}">${esc(r.label)} ${num(r.value)} · held ${r.held}/${r.n}</text>`).join('');
-      return mas + tl;
+    const tags = spread(lvls.map(([k, v]) => ({ k, v, y: y(v) })).concat([{ k: 'now', v: last, y: y(last) }]), 18, T + 8, H - B - 8);
+    const step = niceStep(hi - lo, H < 160 ? 3 : 4);
+    let grid = '';
+    for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+      const gy = y(g); if (gy < T - 1 || gy > H - B + 1) continue;
+      grid += `<line class="gl" x1="${L}" x2="${W - R}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/>` +
+        (tags.some(tg => Math.abs(tg.ly - gy) < 13) ? '' : `<text class="yt" x="${W - R + 10}" y="${(gy + 3.8).toFixed(1)}">${tickFmt(g, step)}</text>`);
     }
-    const id = regChart({ W, x0: L, x1: W - R, t0, t1, fmt: v => num(v) + ' ' + (lv.currency || ''), series: [{ label: shortT(t), pts: ts.map((tm, i) => [tm, vs[i]]) }] });
-    return `<svg class="zc${o.labels ? ' big' : ''}" data-ch="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nameOf(t))}: ${bars.length} daily closes against the desk's zones; last ${num(last)}">
-      ${bands}${ticks}${labels}${callMark}${taOverlay()}<path class="pl" d="${line}"/><circle class="pd" cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="${o.labels ? 4 : 3}"/>
-      <line class="hair" x1="0" x2="0" y1="${T}" y2="${H - B}" opacity="0"/></svg>`;
+    const lvlLines = lvls.map(([k, v]) => `<line class="lvl lv-${k}" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`).join('');
+    const tagSvg = tags.map(tg => {
+      const txt = tagTxt(tg.k, tg.v), tw = txt.length * TXW + 12;
+      return `<g class="tag tg-${tg.k}"><rect x="${W - R + 4}" y="${(tg.ly - 9).toFixed(1)}" width="${tw.toFixed(1)}" height="18" rx="5"/><text x="${W - R + 10}" y="${(tg.ly + 3.9).toFixed(1)}">${esc(txt)}</text></g>`;
+    }).join('');
+    let callMark = '';
+    if (callRef && Date.parse(o.call.opened) >= t0) {
+      const ox = x(Date.parse(o.call.opened)), right = ox > (W - R) - 110;
+      callMark = `<line class="cm" x1="${ox.toFixed(1)}" x2="${ox.toFixed(1)}" y1="${T}" y2="${H - B}"/><circle class="cmd" cx="${ox.toFixed(1)}" cy="${y(callRef).toFixed(1)}" r="3.5"/><text class="cmt" x="${(right ? ox - 6 : ox + 6).toFixed(1)}" y="${T + 10}" text-anchor="${right ? 'end' : 'start'}">Call opened ${num(callRef)}</text>`;
+    }
+    const mas = maRows.map(r => { const p = r.series.filter(([d]) => d >= d0); return p.length > 1 ? `<path class="ma ma${r.label.match(/\d+/)[0]}" d="${p.map(([d, v], i) => `${i ? 'L' : 'M'}${x(Date.parse(d)).toFixed(1)} ${y(v).toFixed(1)}`).join('')}"/><text class="mal" x="${(x(Date.parse(p[p.length - 1][0])) - 4).toFixed(1)}" y="${(y(p[p.length - 1][1]) - 6).toFixed(1)}" text-anchor="end">${esc(r.label.replace('SMA ', ''))} MA</text>` : ''; }).join('');
+    const tl = tested.map(r => `<line class="tl" x1="${L}" x2="${W - R}" y1="${y(r.value).toFixed(1)}" y2="${y(r.value).toFixed(1)}"/><text class="tlt" x="${L + 6}" y="${(y(r.value) - 6).toFixed(1)}">${esc(r.label)} ${num(r.value)} · held ${r.held}/${r.n}</text>`).join('');
+    return `<svg class="zc big" data-ch="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${aria}">
+      ${bands}${grid}${monthTicks(ts, x, H - 7, W - R)}${lvlLines}${callMark}${mas}${tl}<path class="pl" d="${line}"/><circle class="pd" cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="3.5"/>${tagSvg}${hairs(T, H - B)}</svg>`;
   }
 
   // Each accumulate call's return minus SMH's, from the call's own reference prices, over daily closes.
@@ -441,23 +608,31 @@
       return pts.length > 1 ? { c, pts, color: SERIES[i % SERIES.length], label: shortT(c.ticker) + (c.closed ? ' (closed)' : '') } : null;
     }).filter(Boolean);
     if (!series.length) return '';
-    const W = 420, H = 220, L = 30, R = 84, T = 10, B = 18;
+    const legend = `<div class="legend">${series.map((s, i) => `<span data-s="${i}"><i style="background:${s.color}"></i>${esc(nameOf(s.c.ticker))}${s.c.closed ? ' · closed' : ''}</span>`).join('')}</div>`;
+    return fitBox('rchart', w => callsSvg(series, w), { w: 640 }, '', legend);
+  }
+  function callsSvg(series, W) {
+    const H = Math.round(Math.max(230, Math.min(340, W * 0.44)));
+    const pct = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`;
+    const labs = series.map(s => `${shortT(s.c.ticker)} ${pct(s.pts[s.pts.length - 1][1])}`);
+    const L = 38, T = 12, B = 26, R = Math.round(Math.max(...labs.map(l => l.length)) * TXW + 34);
     const all = series.flatMap(s => s.pts);
     const t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
     let lo = Math.min(0, ...all.map(p => p[1])), hi = Math.max(0, ...all.map(p => p[1]));
     const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-    const x = tm => L + (tm - t0) / (t1 - t0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-    const step = (hi - lo) > 40 ? 10 : 5; let grid = '';
-    for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) grid += `<line class="${g === 0 ? 'zero' : 'gl'}" x1="${L}" x2="${W - R}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}"/><text class="yt" x="${L - 5}" y="${(y(g) + 3.5).toFixed(1)}">${g > 0 ? '+' : ''}${g}</text>`;
-    let mo = '', ticks = '';
-    for (let tm = t0; tm <= t1; tm += 864e5) { const d = new Date(tm).toISOString().slice(0, 10), m = d.slice(0, 7); if (m !== mo && d.slice(8) === '01') { mo = m; ticks += `<text class="xt" x="${x(tm).toFixed(1)}" y="${H - 5}">${MONTHS[+m.slice(5) - 1]}</text>`; } }
-    const ends = series.map(s => { const p = s.pts[s.pts.length - 1]; return { s, v: p[1], x: x(p[0]), y: y(p[1]) }; }).sort((a, b) => a.y - b.y);
-    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
-    const lines = series.map(s => `<path class="cl${s.c.closed ? ' closed' : ''}" style="stroke:${s.color}" d="${s.pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('')}"/>`).join('');
-    const labels = ends.map(e => `<circle cx="${e.x.toFixed(1)}" cy="${y(e.v).toFixed(1)}" r="3.5" style="fill:${e.s.color}" class="ring"/><text class="el" x="${(W - R + 8).toFixed(1)}" y="${(e.y + 4).toFixed(1)}">${esc(shortT(e.s.c.ticker))} ${e.v >= 0 ? '+' : ''}${e.v.toFixed(1)}</text>`).join('');
-    const id = regChart({ W, x0: L, x1: W - R, t0, t1, fmt: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)} pts`, series: series.map(s => ({ label: s.label, color: s.color, pts: s.pts })) });
-    return `<svg class="rc" data-ch="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Each call's return minus ${esc(K.bench)}'s since it opened, in percentage points">${grid}${ticks}${lines}${labels}<line class="hair" x1="0" x2="0" y1="${T}" y2="${H - B}" opacity="0"/><text class="zl" x="${L + 4}" y="${(y(0) - 4).toFixed(1)}">= ${esc(K.bench)}</text></svg>
-      <div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(nameOf(s.c.ticker))}${s.c.closed ? ' · closed' : ''}</span>`).join('')}</div>`;
+    const x = tm => L + (tm - t0) / (t1 - t0 || 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const step = niceStep(hi - lo, H < 270 ? 4 : 5); let grid = '';
+    for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+      const z = Math.abs(g) < step / 1e6;
+      grid += `<line class="${z ? 'zero' : 'gl'}" x1="${L}" x2="${W - R}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}"/><text class="yt" x="${L - 8}" y="${(y(g) + 3.8).toFixed(1)}">${z ? '0' : (g > 0 ? '+' : '−') + tickFmt(Math.abs(g), step)}</text>`;
+    }
+    const days = []; for (let tm = t0; tm <= t1; tm += 864e5) days.push(tm);
+    const lines = series.map((s, i) => { const e = s.pts[s.pts.length - 1]; return `<g class="cs${s.c.closed ? ' closed' : ''}" data-s="${i}"><path class="cl" style="stroke:${s.color}" d="${s.pts.map((p, j) => `${j ? 'L' : 'M'}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('')}"/><circle class="ce" cx="${x(e[0]).toFixed(1)}" cy="${y(e[1]).toFixed(1)}" r="3.5" style="fill:${s.color}"/></g>`; }).join('');
+    const ends = spread(series.map((s, i) => { const e = s.pts[s.pts.length - 1]; return { i, s, y: y(e[1]), ex: x(e[0]) }; }), 17, T + 6, H - B - 4);
+    const gx = W - R;
+    const labels = ends.map(e => `<g class="eg" data-s="${e.i}">${Math.abs(e.ly - e.y) > 2 || gx - e.ex > 8 ? `<path class="lead" d="M${(e.ex + 5).toFixed(1)} ${e.y.toFixed(1)} L${(gx + 3).toFixed(1)} ${e.ly.toFixed(1)}" style="stroke:${e.s.color}"/>` : ''}<line class="ek" x1="${gx + 6}" x2="${gx + 16}" y1="${e.ly.toFixed(1)}" y2="${e.ly.toFixed(1)}" style="stroke:${e.s.color}"/><text class="el" x="${gx + 21}" y="${(e.ly + 4).toFixed(1)}">${esc(labs[e.i])}</text></g>`).join('');
+    const id = regChart({ W, H, x0: L, x1: W - R, t0, t1, x, y, fmt: v => `${pct(v)} pts`, series: series.map(s => ({ label: s.label, color: s.color, pts: s.pts })) });
+    return `<svg class="rc" data-ch="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Each call's return minus ${esc(K.bench)}'s since it opened, in percentage points">${grid}${monthTicks(days, x, H - 8, W - R)}<text class="zl" x="${L + 6}" y="${(y(0) - 6).toFixed(1)}">${esc(K.bench)} = 0</text>${lines}${labels}${hairs(T, H - B)}</svg>`;
   }
 
   // The top of the Desk: every name against its zones, the calls against SMH, what is next, where the book sits.
@@ -926,72 +1101,7 @@
   }
   function noDesk(el) { el.innerHTML = '<p class="empty">No desk memo yet. The collector is gathering posts; the first issue appears after the weekly run.</p>'; }
 
-  function renderWeek() {
-    const el = $('#week');
-    if (!K || !K.memos || !K.memos.length) { noDesk(el); return; }
-    const m = K.memos[Math.min(deskIdx, K.memos.length - 1)], latest = deskIdx === 0;
-    const calls = m.accumulate.filter(isCall), watch = m.accumulate.filter(isWatch);
-    const states = calls.map(a => callState(m, a, latest).state);
-    const v = verdict(m, latest, states);
-    const td = latest ? B.tide : null;
-    const nextMemo = deskIdx > 0 ? K.memos[deskIdx - 1].date : '9999-12-31';
-    const since = (K.events || []).filter(e => e.date > m.date && e.date < nextMemo && !isMine(m, e.ticker)).sort((a, b) => b.date.localeCompare(a.date));
-    const VER = { confirms: 'Confirms', mixed: 'Mixed', breaks: 'Breaks the call' };
-    const st = recordStats();
-    const from = latest ? todayMYT : m.date;
-    const up = [];
-    (m.market.calendar || []).forEach(x => { if (x.date >= from && !(x.ticker && isMine(m, x.ticker))) up.push({ date: x.date, text: x.event, t: x.ticker, src: x.source }); });
-    calls.concat(watch).forEach(a => { if (a.test && a.test.by && a.test.by >= from && !up.some(u => u.t === a.ticker && u.date === a.test.by)) up.push({ date: a.test.by, text: `${a.name.split(' (')[0]}'s test: ${a.test.metric}`, t: a.ticker, src: a.test.source }); });
-    up.sort((p, q) => p.date.localeCompare(q.date));
-    const layers = {};
-    calls.concat(watch).forEach(a => { const c = byTicker[a.ticker], l = c ? c.layer : '_'; (layers[l] = layers[l] || []).push(a); });
-    const squeeze = D.layers.filter(l => layers[l.id]).map(l => {
-      const [what, why] = l.constraint.split(/(?<=\.)\s/);
-      return `<a class="sq" href="#map" data-layer="${esc(l.id)}"><b>${esc(l.name)}</b><em>${esc(what)}</em>${why ? `<span>${esc(why)}</span>` : ''}<small>${layers[l.id].map(a => esc(a.name.split(' (')[0])).join(' · ')}</small></a>`;
-    }).join('');
-
-    const chainP = chainHero(calls.concat(watch).map(a => a.ticker), 'listed names');
-    el.innerHTML = `<article class="issue">
-      <header class="lt-head"><p class="lt-eyebrow">Week ${isoWeek(m.date)} · ${fmtDate(m.date)}${latest ? '' : ' · past issue'}</p><h1 class="lt">This week</h1></header>
-      ${storiesRow(m)}
-      <header class="pg-head hero"><div class="memo-meta">Weekly note · ${fmtDate(m.date)} · posts ${fmtDate(m.window.from)} to ${fmtDate(m.window.to)} ${issuePick('issue-pick')}</div>
-        <p class="kicker"><span class="n">1</span>The verdict</p>
-        <h1 class="verdict">${v || esc(m.headline)}</h1>
-        ${v ? `<p class="dek">${esc(m.headline)}</p>` : ''}
-        ${td ? `<p class="tide-line"><span class="pill-dot t-${esc(td.state)}"><i></i>${esc(td.rule || '')}</span> <span class="muted small">${esc(td.text || '')}</span></p>` : ''}
-        ${since.length ? `<div class="since"><b>Since this issue</b><ul>${since.map(e => `<li><time>${fmtDate(e.date)}</time> <span class="tkr">${esc(shortT(e.ticker))}</span> <span class="vpill ver-${esc(e.verdict)}">${VER[e.verdict] || esc(e.verdict)}</span> ${esc(e.headline)}</li>`).join('')}</ul></div>` : ''}
-      </header>
-      ${chainP ? `<div class="chain-card"><span class="t-lab">Where the calls sit on the chain</span>${chainP}</div>` : ''}
-
-      <section class="isec flat"><h2><span class="n">2</span>What changed</h2>
-        <div class="xcards">${m.picture.now.map((p, i) => `<div class="xcard"><span class="xc-n">${String(i + 1).padStart(2, '0')}<small> / ${m.picture.now.length}</small></span><p>${lead(p)}</p></div>`).join('')}</div></section>
-
-      <section class="isec" id="w-calls"><h2><span class="n">3</span>The calls</h2>
-        <p class="sec-note">${calls.length} name${calls.length === 1 ? '' : 's'}, at most five. ${latest ? `States are live at ${esc(fmtMYT(K.pricesAsOf))}; the case is the issue's.` : 'As written that week.'} Each one says what would prove it wrong.</p>
-        ${calls.map(a => callSheet(m, a, latest)).join('') || '<p class="muted">Nothing meets the bar this week.</p>'}
-        ${watch.length ? `<div class="also"><b>Also watching</b>${watch.map(a => `<p><a href="#c/${encodeURIComponent(a.ticker)}">${esc(a.name.split(' (')[0])}</a>: ${a.levels && a.levels.buyBelow != null ? `revisit at ${num(a.levels.buyBelow)} ${esc(a.levels.currency || '')}. ` : ''}${a.test ? `Back on the list only if ${esc(a.test.metric)}: ${esc(a.test.threshold)}.` : esc(a.invalidation)}</p>`).join('')}</div>` : ''}
-      </section>
-
-      <section class="isec rec-sec"><h2><span class="n">4</span>The record, losses included</h2>
-        <p class="sec-note">Every call since ${st.rows.length ? fmtDate(st.rows.map(r => r.opened).sort()[0]) : 'the start'}, marked against ${esc(K.bench)} at ${esc(fmtMYT(K.pricesAsOf))}.</p>
-        ${st.n ? bigNumbers(st) + recordTable(st.rows, true) : '<p class="muted">No calls yet.</p>'}
-        <p class="note">${honesty(st)}</p>
-        <a class="sh-more" href="#record">The full record, with the chart and every line the desk has drawn →</a></section>
-
-      <section class="isec"><h2><span class="n">5</span>Where the squeeze is</h2>
-        <p class="sec-note">The parts of the chain these calls rest on, and what is short in each. Tap one to open it on the map.</p>
-        <div class="squeeze">${squeeze}</div></section>
-
-      <section class="isec"><h2><span class="n">6</span>Coming up</h2>
-        <ul class="wlist next-p">${m.picture.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>
-        ${up.length ? `<table class="cal"><tbody>${up.slice(0, 8).map(x => `<tr><td class="num">${fmtDate(x.date).replace(/ \d{4}$/, '')}</td><td>${x.t ? `<span class="tkr">${esc(shortT(x.t))}</span> ` : ''}${esc(x.text)}</td><td class="r">${link(x.src, 'source')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nothing dated after today in this issue.</p>'}
-      </section>
-      <footer class="issue-foot">Research support, not advice. Every figure links to its source; prices from the Google Sheet. Your holdings, pots and money are in My book and never appear on this page.</footer>
-    </article>`;
-    motion(el);
-    const sel = $('#issue-pick');
-    if (sel) sel.addEventListener('change', () => { deskIdx = +sel.value; renderWeek(); window.scrollTo(0, 0); });
-  }
+  // renderWeek: replaced on 1 Dec 2026 by renderWeekD (design D, below); the old version is in git before that date.
 
   function renderRecord() {
     const el = $('#record');
@@ -1208,63 +1318,8 @@
     return `<span class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rg-b" cx="22" cy="22" r="18"/><circle class="rg-f" cx="22" cy="22" r="18" stroke-dasharray="${(p * 113.1).toFixed(1)} 113.1"/></svg><b>${ahead}<small>/${n}</small></b></span>`;
   }
   function calPage(iso) { return `<span class="calpg"><small>${MONTHS[+iso.slice(5, 7) - 1]}</small><b>${+iso.slice(8, 10)}</b></span>`; }
-  function renderPubWeek() {
-    const el = $('#week');
-    const m = P.issues[Math.min(pubIdx, P.issues.length - 1)], latest = pubIdx === 0;
-    const mk = m.market || {}, st = pubStats();
-    const from = latest ? todayMYT : m.date;
-    const cal = (mk.calendar || []).filter(x => x.date >= from).sort((a, b) => a.date.localeCompare(b.date));
-    const voices = (m.voices || []).filter(v => v.note);
-    const chain = chainHero(m.board.map(b => b.ticker).concat((mk.movers || []).map(x => x.ticker)));
-    const all = m.board.flatMap(b => b.views), nb = all.filter(v => v.stance === 'bull').length, ns = all.filter(v => v.stance === 'bear').length, nm = all.length - nb - ns;
-    const hot = m.board.map(b => ({ t: b.ticker, bu: b.views.filter(v => v.stance === 'bull').length, be: b.views.filter(v => v.stance === 'bear').length })).filter(x => x.bu && x.be).sort((a, b) => (b.bu + b.be) - (a.bu + a.be))[0];
-    const nxt = cal[0], dn = nxt ? daysTo(nxt.date) : null;
-    const other = (m.pushback || [])[0], otherLine = other ? (other.match(/^.+?[.!?](?=\s|$)/) || [other])[0] : '';
-    const handles = new Set(all.map(v => v.handle).concat(voices.map(v => v.handle)));
-    let n = 0; const N = () => `<span class="n">${String(++n).padStart(2, '0')}</span>`;
-    el.innerHTML = `<article class="issue ${mode === 'skim' ? 'skim' : ''}">
-      <header class="lt-head"><p class="lt-eyebrow">Week ${isoWeek(m.date)} · ${fmtDate(m.date)}${latest ? '' : ' · past issue'}</p><h1 class="lt">This week</h1></header>
-      ${storiesRow(m)}
-      <section class="hero" aria-label="This week's read">
-        <div class="hero-top"><span class="status" id="read-status"><i></i><em>reading the week</em></span><span class="hero-wk">W${isoWeek(m.date)}</span></div>
-        <h2 class="verdict">${m.headline ? lead(m.headline) : 'This week on the AI supply chain.'}</h2>
-        <p class="hero-meta">${m.window ? `Posts ${fmtDate(m.window.from).replace(/ \d{4}$/, '')} to ${fmtDate(m.window.to)} · ` : ''}${handles.size} analysts · ${m.board.length} names</p>
-        <p class="hero-dek">Analysts on X who follow the AI hardware chain, sceptics included, read and argued with. Every figure links to its source. Research, not advice.</p>
-      </section>
-      <div class="bento">
-        <a class="tile t-rec" href="#record"><span class="t-lab">Record</span>${st.n ? ringTile(st.ahead, st.n) : '<b class="t-big">—</b>'}<span class="t-cap">calls ahead of ${esc(P.bench)}</span>${st.n ? `<span class="t-sub ${st.avg >= 0 ? 'up' : 'dn'}">${sgn(st.avg)} pts on average</span>` : ''}</a>
-        <a class="tile t-cal" href="#" data-jump="sec-cal"><span class="t-lab">Next date</span>${nxt ? `${calPage(nxt.date)}<span class="t-cap">${dn <= 0 ? 'Today' : dn === 1 ? 'Tomorrow' : 'In ' + dn + ' days'}${nxt.ticker ? ' · <b>' + esc(shortT(nxt.ticker)) + '</b>' : ''}</span><span class="t-sub clamp">${esc(nxt.event)}</span>` : '<b class="t-big">—</b><span class="t-cap">Nothing dated ahead</span>'}</a>
-        <a class="tile t-bal" href="#" data-jump="sec-board"><span class="t-lab">Bulls and bears</span>
-          <span class="bal-big"><span><b class="up">${nb}</b>bull</span><span><b>${nm}</b>mixed</span><span><b class="dn">${ns}</b>bear</span></span>
-          <span class="bal"><i class="up" style="flex:${nb}"></i><i class="mx" style="flex:${nm}"></i><i class="dn" style="flex:${ns}"></i></span>
-          ${hot ? `<span class="t-sub">Most fought over: <b>${esc(shortT(hot.t))}</b>, ${hot.bu} to ${hot.be}</span>` : ''}</a>
-        ${otherLine ? `<a class="tile t-quote" href="#" data-jump="sec-other"><span class="t-lab">The other side</span><q>${esc(otherLine)}</q></a>` : ''}
-      </div>
-      ${chain ? `<div class="chain-card"><span class="t-lab">Where this week's names sit on the chain</span>${chain}</div>` : ''}
-      ${m.now.length ? `<section class="isec flat" id="sec-changed"><h2>${N()}What changed</h2><div class="xcards">${m.now.map((p, i) => `<div class="xcard"><span class="xc-n">${String(i + 1).padStart(2, '0')}<small> / ${m.now.length}</small></span><p>${lead(p)}</p></div>`).join('')}</div></section>` : ''}
-      <section class="isec" id="sec-board"><h2>${N()}Bulls against bears</h2>
-        <p class="sec-note">Each name is a tug-of-war: bears pull left, bulls pull right, the knot shows who is ahead. Open a row for every view; tap a dot for the post.</p>${pubBoard(m)}</section>
-      ${voices.length ? `<section class="isec voices" id="sec-voices"><h2>${N()}What the analysts are doing</h2>
-        <p class="sec-note">Positioning and changes of mind matter more than any single post.</p>
-        <div class="vgrid">${voices.map(v => `<div class="vcard" data-story="${STORY.findIndex(x => x.h === v.handle)}" style="--c:${hueOf(v.handle)}"><div class="v-top"><span class="av sm"><i>${esc(initials(v.handle))}</i></span>${who(v.handle)}${v.doing ? `<span class="pill">${esc(v.doing)}</span>` : ''}</div><p>${esc(v.note)}</p>${v.change ? `<p class="v-chg">Changed ${fmtDate(v.change.date)}: ${esc(v.change.text)}.</p>` : ''}${v.url ? link(v.url, 'post') : ''}</div>`).join('')}</div></section>` : ''}
-      ${(mk.summary || []).length || (mk.movers || []).length ? `<section class="isec" id="sec-market"><h2>${N()}Market wrap</h2>${paras(mk.summary)}
-        ${(mk.movers || []).length ? `<div class="movers-g">${mk.movers.map(x => `<div class="mv"><span class="mv-t">${pubTick(x.ticker)}</span><b class="${x.chg1w >= 0 ? 'up' : 'dn'}">${x.chg1w == null ? '—' : (x.chg1w >= 0 ? '+' : '−') + Math.abs(x.chg1w).toFixed(1) + '%'}</b><p>${esc(x.why || '')} ${link(x.source)}</p></div>`).join('')}</div>` : ''}
-        ${(mk.positioning || []).length ? `<h4 class="sub">Positioning</h4><ul class="devlist">${mk.positioning.map(x => `<li>${esc(x.text)} ${link(x.source)}</li>`).join('')}</ul>` : ''}</section>` : ''}
-      ${(m.pushback || []).length ? `<section class="isec pushback" id="sec-other"><h2>${N()}The other side</h2><p class="sec-note">The roster leans bullish. This is the case against it, written to be believed.</p>${paras(m.pushback)}</section>` : ''}
-      <section class="isec" id="sec-cal"><h2>${N()}Coming up</h2>
-        ${m.next.length ? `<ul class="wlist next-p">${m.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>` : ''}
-        ${cal.length ? `<ol class="cal-line">${cal.slice(0, 8).map(x => { const d = daysTo(x.date); return `<li><span class="cl-d">${fmtDate(x.date).replace(/ \d{4}$/, '')}<small>${latest ? (d <= 0 ? 'today' : 'in ' + d + 'd') : ''}</small></span><span class="cl-e">${x.ticker ? `<b class="tkr">${esc(shortT(x.ticker))}</b> ` : ''}${esc(x.event)} ${link(x.source, 'source')}</span></li>`; }).join('')}</ol>` : '<p class="muted small">Nothing dated after this issue.</p>'}</section>
-      <section class="isec rec-sec" id="sec-record"><h2>${N()}The record, losses included</h2>
-        <p class="sec-note">Every call the desk has made, marked against ${esc(P.bench)}${P.pricesAsOf ? ` at ${esc(fmtMYT(P.pricesAsOf))}` : ''}.</p>
-        ${st.n ? pubBig(st) + pubTable(st.rows) : '<p class="muted">No calls yet.</p>'}
-        <a class="sh-more" href="#record">The full record, with each analyst's →</a></section>
-      <footer class="issue-foot">Research support, not advice. Prices from a dated sheet snapshot; every other figure links to its source.</footer>
-    </article>`;
-    motion(el);
-    // the one delight: the desk "reads" the week, then says what it read
-    const sEl = $('#read-status');
-    if (sEl) setTimeout(() => { sEl.classList.add('done'); sEl.querySelector('em').textContent = `read · ${handles.size} analysts · ${m.board.length} names`; }, REDUCED ? 0 : 1500);
-  }
+  // renderPubWeek: replaced on 1 Dec 2026 by renderPubWeekD (design D, below); the old version is in git before that date.
+
   function renderPubRecord() {
     const el = $('#record'), st = pubStats();
     const A = (P.analysts || []).filter(a => a.scored).sort((a, b) => (b.avgEdge || 0) - (a.avgEdge || 0));
@@ -1287,6 +1342,412 @@
     return `<section class="desk-block"><div class="db-head"><h4>In the weekly note</h4><span class="conf">${fmtDate(m.date)}</span></div>
       <ul class="devlist">${b.views.map(v => `<li><a class="st ${esc(v.stance)}" href="${esc(v.url || '#')}" target="_blank" rel="noopener">${STANCE[v.stance] || esc(v.stance)}</a> <span class="who">@${esc(v.handle)}</span> ${esc(v.note || '')}</li>`).join('')}</ul>
       ${b.read ? `<div class="watch"><b>Desk read.</b> ${esc(b.read)}</div>` : ''}</section>`;
+  }
+
+  // ---------- This week, design D (1 Dec 2026): the desk as a shared canvas ----------
+  // The analysts are named cursors: on the first screen they gather around what waits on you, and on each
+  // call's chart they sit on the day and price where they took a side. The signature, a blue selection box
+  // with square handles, marks only what waits on you. Purple is the desk's own colour: its logo, its cursor,
+  // the live price and the drawings of the real things each company makes.
+  const ARROW = '<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1 L1 15 L5 11.5 L8 18 L10.6 16.8 L7.7 10.4 L13 10.2 Z"/></svg>';
+  const HANDLES = '<i class="h h1"></i><i class="h h2"></i><i class="h h3"></i><i class="h h4"></i>';
+  const dShort = iso => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
+  const roster = () => (K && K.analysts) || (P && P.analysts) || [];
+  const anName = h => { const a = roster().find(x => x.handle === h); return a && a.name ? a.name.replace(/ \(.*\)$/, '') : h; };
+  const anRole = h => (roster().find(x => x.handle === h) || {}).role || '';
+  const isSceptic = h => /sceptic/.test(anRole(h));
+  const doingOf = v => /long|adding|buy/i.test(v.doing || '') ? 'bull' : /cash|short|sell/i.test(v.doing || '') ? 'bear' : /mixed/i.test(v.doing || '') ? 'mixed' : 'quiet';
+  // The hero head: a short line to set large. A long headline that opens "A relief week: ..." gives the part
+  // before the colon to the head and the rest to the paragraph under it.
+  function heroHead(text) {
+    const t = String(text || '').trim(), ci = t.indexOf(':');
+    if (t.length > 90 && ci > 0 && ci < 48) { const rest = t.slice(ci + 1).trim(); return { k: t.slice(0, ci) + '.', g: '', rest: rest.charAt(0).toUpperCase() + rest.slice(1) }; }
+    const ps = t.split(/(?<=[.!?])\s+/);
+    return { k: ps[0] || '', g: ps.slice(1).join(' '), rest: '' };
+  }
+  function wordsIn(text, cls) { return esc(text).split(/(\s+)/).map((w, i) => /^\s+$/.test(w) ? w : `<span class="${cls}" style="--i:${i}">${w}</span>`).join(''); }
+
+  // The real things these companies make, drawn in ink with the desk's purple. One per call.
+  const OBJ_OF = { MU: 'dram', '005930.KS': 'hbm', '000660.KS': 'hbm', SNDK: 'ssd', COHR: 'optic', TSM: 'wafer' };
+  const OBJ_LAYER = { memory: 'dram', optics: 'optic', foundry: 'wafer', accelerators: 'chip', networking: 'optic' };
+  const OBJ_NAME = { dram: 'a DRAM module', hbm: 'a stack of HBM memory', ssd: 'an NVMe flash drive', optic: 'an optical transceiver', wafer: 'a silicon wafer', chip: 'a chip package', hall: 'a data centre', rack: 'a rack of GPU servers', gpu: 'an accelerator with its HBM', server: 'an open server tray', switch: 'a network switch', litho: 'a lithography machine', substrate: 'package substrates', pylon: 'a power line' };
+  function objKind(t) { return OBJ_OF[t] || OBJ_LAYER[(byTicker[t] || {}).layer] || 'chip'; }
+  function objectSVG(t) { return objSVG(objKind(t), nameOf(t).split(' (')[0]); }
+  function objSVG(k, label) {
+    let g = '';
+    if (k === 'dram') {
+      g = `<rect class="ob-pcb" x="6" y="24" width="148" height="44" rx="3"/>` +
+        [0, 1, 2, 3].map(i => `<rect class="ob-chip" x="${15 + i * 34}" y="31" width="26" height="19" rx="1.5"/><circle class="ob-pin1" cx="${18.5 + i * 34}" cy="34.5" r="1.1"/>`).join('') +
+        `<rect class="ob-label" x="15" y="54" width="44" height="5" rx="1"/>` +
+        Array.from({ length: 22 }, (_, i) => `<rect class="ob-gold" x="${10 + i * 6.3 + (i > 10 ? 5 : 0)}" y="61" width="4" height="7" rx=".6"/>`).join('') +
+        `<rect class="ob-gap" x="77" y="62" width="5" height="7"/>`;
+    } else if (k === 'hbm') {
+      const face = (y, cls) => `<polygon class="${cls}" points="42,${y} 112,${y} 128,${y - 11} 58,${y - 11}"/><rect class="${cls} ob-side" x="42" y="${y}" width="70" height="5"/><polygon class="${cls} ob-side2" points="112,${y} 128,${y - 11} 128,${y - 6} 112,${y + 5}"/>`;
+      g = `<polygon class="ob-metal" points="20,82 140,82 152,72 32,72"/><rect class="ob-metal ob-side" x="20" y="82" width="120" height="4"/>` +
+        [0, 1, 2, 3, 4].map(i => face(70 - i * 9, i === 4 ? 'ob-top' : 'ob-die')).join('') +
+        `<polygon class="ob-chip" points="118,74 140,74 146,69 124,69"/>`;
+    } else if (k === 'ssd') {
+      g = `<rect class="ob-pcb" x="6" y="36" width="148" height="30" rx="2"/><circle class="ob-hole" cx="9" cy="51" r="5"/>` +
+        `<rect class="ob-chip" x="22" y="41" width="22" height="20" rx="1.5"/><rect class="ob-nand" x="52" y="40" width="38" height="22" rx="1.5"/><rect class="ob-nand" x="96" y="40" width="38" height="22" rx="1.5"/>` +
+        `<text class="ob-print" x="71" y="54">NAND</text><text class="ob-print" x="115" y="54">NAND</text>` +
+        Array.from({ length: 6 }, (_, i) => `<rect class="ob-gold" x="140" y="${39 + i * 4.4}" width="11" height="2.6" rx=".5"/>`).join('') + `<rect class="ob-gap" x="140" y="48" width="14" height="3"/>`;
+    } else if (k === 'optic') {
+      g = `<path class="ob-fibre" d="M8 30 C 22 30, 22 44, 34 46"/><path class="ob-fibre" d="M8 40 C 20 40, 22 50, 34 52"/>` +
+        `<rect class="ob-metal" x="32" y="36" width="92" height="28" rx="4"/>` +
+        [0, 1, 2, 3, 4, 5].map(i => `<line class="ob-rib" x1="${46 + i * 8}" x2="${46 + i * 8}" y1="40" y2="60"/>`).join('') +
+        `<rect class="ob-chip" x="98" y="41" width="18" height="18" rx="2"/><circle class="ob-light" cx="107" cy="50" r="3.2"/>` +
+        `<path class="ob-tab" d="M124 42 h18 a8 8 0 0 1 0 16 h-18"/><line class="ob-beam" x1="142" x2="156" y1="50" y2="50"/>`;
+    } else if (k === 'wafer') {
+      const cells = []; for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) { const x = 44 + c * 8, y = 14 + r * 8, dx = x + 4 - 80, dy = y + 4 - 50; if (dx * dx + dy * dy < 34 * 34) cells.push(`<rect class="${(r * 3 + c * 5) % 11 === 0 ? 'ob-diehi' : 'ob-cell'}" x="${x + .6}" y="${y + .6}" width="6.8" height="6.8" rx=".8"/>`); }
+      g = `<circle class="ob-wafer" cx="80" cy="50" r="40"/><circle class="ob-ring" cx="80" cy="50" r="36.5"/>${cells.join('')}<path class="ob-notch" d="M76.5 90 L80 86 L83.5 90 Z"/>`;
+    } else if (k === 'hall') {
+      g = [0, 1, 2, 3].map(i => `<rect class="ob-metal" x="${24 + i * 30}" y="14" width="24" height="14" rx="2"/><circle class="ob-fan" cx="${36 + i * 30}" cy="21" r="4.6"/><line class="ob-line" x1="${36 + i * 30}" x2="${36 + i * 30}" y1="16.4" y2="25.6"/>`).join('') +
+        `<rect class="ob-roof" x="12" y="28" width="136" height="7" rx="1.5"/><rect class="ob-wall" x="16" y="35" width="128" height="53" rx="1"/>` +
+        [0, 1].map(r => [0, 1, 2, 3, 4, 5].map(c => `<rect class="ob-chip" x="${26 + c * 19}" y="${43 + r * 21}" width="13" height="15" rx="1"/>${(r * 7 + c * 3) % 4 === 0 ? `<circle class="ob-led" cx="${32.5 + c * 19}" cy="${47 + r * 21}" r="1.5"/>` : ''}`).join('')).join('') +
+        `<line class="ob-ground" x1="4" x2="156" y1="88" y2="88"/>`;
+    } else if (k === 'rack') {
+      g = `<rect class="ob-chip" x="50" y="5" width="60" height="88" rx="3"/>` +
+        Array.from({ length: 7 }, (_, i) => `<rect class="ob-sled" x="55" y="${11 + i * 11.4}" width="50" height="8.6" rx="1"/><line class="ob-vent" x1="59" x2="84" y1="${15.3 + i * 11.4}" y2="${15.3 + i * 11.4}"/><circle class="ob-led" cx="99" cy="${15.3 + i * 11.4}" r="1.6"/>`).join('') +
+        `<rect class="ob-chip" x="54" y="93" width="8" height="3"/><rect class="ob-chip" x="98" y="93" width="8" height="3"/><line class="ob-ground" x1="20" x2="140" y1="96" y2="96"/>`;
+    } else if (k === 'gpu') {
+      g = `<rect class="ob-sub" x="20" y="10" width="120" height="80" rx="4"/>` +
+        [[32, 22], [32, 52], [110, 22], [110, 52]].map(([x, y]) => `<rect class="ob-chip" x="${x}" y="${y}" width="18" height="26" rx="1.5"/><line class="ob-vent" x1="${x + 3}" x2="${x + 15}" y1="${y + 9}" y2="${y + 9}"/><line class="ob-vent" x1="${x + 3}" x2="${x + 15}" y1="${y + 17}" y2="${y + 17}"/>`).join('') +
+        `<rect class="ob-top" x="56" y="24" width="48" height="52" rx="2"/><path class="ob-dieline" d="M56 41h48M56 58h48M72 24v52M88 24v52"/>` +
+        Array.from({ length: 8 }, (_, i) => `<rect class="ob-gold" x="${28 + i * 14}" y="82" width="6" height="3" rx=".6"/><rect class="ob-gold" x="${28 + i * 14}" y="14" width="6" height="3" rx=".6"/>`).join('');
+    } else if (k === 'server') {
+      g = `<rect class="ob-metal" x="8" y="14" width="144" height="72" rx="3"/><rect class="ob-pcb" x="14" y="20" width="132" height="44" rx="2"/>` +
+        [0, 1, 2, 3].map(i => `<rect class="ob-sink" x="${22 + i * 31}" y="26" width="24" height="32" rx="1.5"/>${[0, 1, 2, 3, 4].map(f => `<line class="ob-fin" x1="${26 + i * 31 + f * 4}" x2="${26 + i * 31 + f * 4}" y1="29" y2="55"/>`).join('')}`).join('') +
+        Array.from({ length: 6 }, (_, i) => `<circle class="ob-fan" cx="${24 + i * 22.4}" cy="75" r="7"/><circle class="ob-hub" cx="${24 + i * 22.4}" cy="75" r="2"/>`).join('');
+    } else if (k === 'switch') {
+      const lit = [0, 3, 4, 7, 9, 10, 13, 18, 20, 22];
+      g = `<rect class="ob-chip" x="6" y="26" width="148" height="40" rx="3"/>` +
+        [0, 1].map(r => Array.from({ length: 12 }, (_, i) => `<rect class="ob-port" x="${14 + i * 11}" y="${33 + r * 15}" width="8" height="9" rx="1"/>${lit.includes(r * 12 + i) ? `<circle class="ob-led" cx="${18 + i * 11}" cy="${31 + r * 15}" r="1.1"/>` : ''}`).join('')).join('') +
+        [[1, 0], [4, 0], [9, 1], [10, 1]].map(([i, r]) => `<path class="ob-cable" d="M${18 + i * 11} ${42 + r * 15} C ${18 + i * 11} ${74 + r * 4}, ${30 + i * 11} ${80}, ${40 + i * 12} 96"/>`).join('');
+    } else if (k === 'litho') {
+      g = `<rect class="ob-metal" x="10" y="56" width="140" height="32" rx="3"/><rect class="ob-metal2" x="60" y="8" width="40" height="50" rx="3"/>` +
+        [20, 31, 42].map(y => `<ellipse class="ob-lens" cx="80" cy="${y}" rx="15" ry="3.6"/>`).join('') +
+        `<path class="ob-beamv" d="M80 46 V 64"/><ellipse class="ob-top" cx="80" cy="67" rx="18" ry="4.5"/>` +
+        `<rect class="ob-chip" x="20" y="63" width="28" height="17" rx="1.5"/><path class="ob-screen" d="M24 74 l5 -4 4 3 6 -6 5 3"/><rect class="ob-chip" x="116" y="64" width="22" height="6" rx="1"/><rect class="ob-chip" x="116" y="74" width="22" height="6" rx="1"/><line class="ob-ground" x1="4" x2="156" y1="88" y2="88"/>`;
+    } else if (k === 'substrate') {
+      const slab = (y, cls) => `<polygon class="${cls}" points="28,${y} 116,${y} 136,${y - 14} 48,${y - 14}"/><rect class="${cls} ob-side" x="28" y="${y}" width="88" height="5"/><polygon class="${cls} ob-side2" points="116,${y} 136,${y - 14} 136,${y - 9} 116,${y + 5}"/>`;
+      const balls = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 9; c++) balls.push(`<circle class="ob-ball" cx="${(36 + c * 9.6 + r * 5).toFixed(1)}" cy="${(48 - r * 3.4).toFixed(1)}" r="1.9"/>`);
+      g = slab(82, 'ob-glass') + slab(68, 'ob-sub') + slab(54, 'ob-sub2') + balls.join('');
+    } else if (k === 'pylon') {
+      g = `<path class="ob-line" d="M80 6 L62 92 M80 6 L98 92 M70 46 L90 46 M66 66 L94 66 M68 46 L92 66 M92 46 L66 66 M73 30 L87 30 M73 30 L89 46 M87 30 L71 46 M66 66 L96 90 M94 66 L64 90"/>` +
+        `<path class="ob-line" d="M46 20 H114 M52 34 H108"/>` +
+        [46, 114, 52, 108].map((x, i) => `<line class="ob-line" x1="${x}" x2="${x}" y1="${i < 2 ? 20 : 34}" y2="${(i < 2 ? 20 : 34) + 6}"/>`).join('') +
+        `<path class="ob-wire" d="M46 26 C 30 40, 14 42, 2 38"/><path class="ob-wire" d="M114 26 C 130 40, 146 42, 158 38"/><path class="ob-wire" d="M52 40 C 34 54, 16 56, 2 52"/><path class="ob-wire" d="M108 40 C 126 54, 144 56, 158 52"/>` +
+        `<circle class="ob-led" cx="24" cy="38.6" r="2.2"/><circle class="ob-led" cx="136" cy="52.6" r="2.2"/><line class="ob-ground" x1="4" x2="156" y1="92" y2="92"/>`;
+    } else {
+      g = [0, 1, 2, 3, 4].map(i => `<rect class="ob-gold" x="${56 + i * 10}" y="16" width="4" height="10" rx=".6"/><rect class="ob-gold" x="${56 + i * 10}" y="74" width="4" height="10" rx=".6"/>`).join('') +
+        `<rect class="ob-pkg" x="48" y="24" width="64" height="52" rx="5"/><rect class="ob-top" x="62" y="34" width="36" height="32" rx="2"/>`;
+    }
+    return `<svg class="obj obj-${k}" viewBox="0 0 160 100" role="img" aria-label="${esc(label)}: ${OBJ_NAME[k] || 'a drawing'}">${g}</svg>`;
+  }
+
+  // The room: analysts seated around the card in the middle, never on it. Five above, five below, one on the left.
+  const SEATS = [[2, 2, 0], [27, 9, 0], [50, 1, 0], [72, 8, 0], [97, 3, 1], [0, 46, 0], [1, 74, 0], [25, 84, 0], [50, 75, 0], [73, 85, 0], [97, 76, 1]];
+  function roomHTML(voices, centre) {
+    const vs = voices.filter(v => v.handle).slice(0, SEATS.length).map(v => ({ v, n: anName(v.handle).length }));
+    if (vs.length) { const s = vs.reduce((a, b) => b.n < a.n ? b : a); vs.splice(vs.indexOf(s), 1); vs.splice(Math.min(5, vs.length), 0, s); }
+    const curs = vs.map(({ v }, i) => {
+      const [x, y, fl] = SEATS[i], s = doingOf(v);
+      return `<button class="cur s-${s}${isSceptic(v.handle) ? ' sceptic' : ''}${fl ? ' flip' : ''}" type="button" data-h="${esc(v.handle)}" style="left:${x}%;top:${y}%;--i:${i};--dx:${((x - 50) * .9).toFixed(0)}px;--dy:${((y - 46) * .9).toFixed(0)}px" aria-label="${esc(anName(v.handle))}: ${esc(v.doing || 'no post this week')}">${ARROW}<span class="pill">${esc(anName(v.handle))}</span></button>`;
+    }).join('');
+    const key = `<p class="room-key"><span><i class="k-bull"></i>Long or adding</span><span><i class="k-bear"></i>Raising cash</span><span><i class="k-mixed"></i>Mixed</span><span><i class="k-quiet"></i>Quiet</span>${voices.some(v => isSceptic(v.handle)) ? '<span>Outlined: a sceptic seat</span>' : ''}</p>`;
+    return `<div class="room" aria-label="This week's analysts, around what waits on you"><div class="waiting">${centre}</div>${curs}${key}</div>`;
+  }
+  function deskCursor(x, y) { return `<span class="cur desk" style="left:${x}px;top:${y}px" aria-hidden="true">${ARROW}<span class="pill">Desk</span></span>`; }
+
+  // The speech bubble for whoever you point at or tap.
+  let bub = null;
+  function say(el, html) {
+    if (!bub) { bub = document.createElement('div'); bub.className = 'dbubble'; bub.setAttribute('role', 'status'); document.body.appendChild(bub); }
+    bub.innerHTML = html; bub.hidden = false;
+    const r = el.getBoundingClientRect(), bw = bub.offsetWidth, bh = bub.offsetHeight;
+    let left = r.left + 12, top = r.bottom + 10;
+    if (left + bw > innerWidth - 12) left = innerWidth - bw - 12;
+    if (top + bh > innerHeight - 12) top = r.top - bh - 10;
+    bub.style.left = Math.max(12, left) + 'px'; bub.style.top = Math.max(12, top) + 'px';
+  }
+  const hush = () => { if (bub) bub.hidden = true; };
+  let VOICES = [];
+  function voiceHTML(h) {
+    const v = VOICES.find(x => x.handle === h) || {}, role = anRole(h);
+    return `<b>${esc(anName(h))}</b><div class="who">@${esc(h)}${role ? `, ${esc(role === 'sceptic' ? 'sceptic seat' : role)}` : ''}${v.doing ? `, this week: ${esc(v.doing)}` : ''}</div><div class="q">${esc(v.note || 'Nothing posted this week.')}</div>${v.conflict ? `<div class="meta">Discloses: ${esc(v.conflict)}</div>` : ''}`;
+  }
+  function stanceHTML(r, price, cur) {
+    const since = price != null && r.price ? (price / r.price - 1) * 100 : null;
+    const right = since == null ? '' : r.stance === 'bull' ? (since >= 0 ? 'so far right' : 'so far wrong') : r.stance === 'bear' ? (since <= 0 ? 'so far right' : 'so far wrong') : '';
+    return `<b>${esc(anName(r.handle))}, ${esc(r.stance)}</b><div class="who">${dShort(r.since)} at ${num(r.price)} ${esc(cur || '')}</div><div class="q">${esc(r.note || '')}</div>${since != null ? `<div class="meta">Since then <span class="since">${since >= 0 ? '+' : '−'}${Math.abs(since).toFixed(1)}%</span>${right ? `, ${right}` : ''}</div>` : ''}`;
+  }
+  document.addEventListener('pointerover', e => {
+    const c = e.target.closest && e.target.closest('.cur[data-h], .cur[data-r]'); if (!c) return;
+    if (c.dataset.h) say(c, voiceHTML(c.dataset.h));
+    else { const s = STAGE.find(x => x.t === c.dataset.t) || {}; say(c, stanceHTML(JSON.parse(c.dataset.r), s.price, s.cur)); }
+  });
+  document.addEventListener('pointerout', e => { if (e.pointerType !== 'touch' && e.target.closest && e.target.closest('.cur[data-h], .cur[data-r]')) hush(); });
+  document.addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('.cur[data-h], .cur[data-r]');
+    if (!c) { hush(); return; }
+    c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+  });
+  document.addEventListener('focusin', e => { const c = e.target.closest && e.target.closest('.cur[data-h], .cur[data-r]'); if (c) c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); });
+  document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.cur')) hush(); });
+  window.addEventListener('scroll', hush, { passive: true });
+
+  // ---------- the calls: a slide sorter and one artifact on its field ----------
+  let STAGE = [], stageT = '', stageDays = 130, stageW = 0;
+  const FIELD = { buy: 'f-buy', wait: 'f-wait', frozen: 'f-frozen' };
+  function stageWords(c) { return c.st === 'buy' ? (c.label === 'Add zone' ? 'In the add zone' : 'In the buy zone') : c.st === 'frozen' ? c.label : c.lv.buyBelow != null ? `Waiting for ${num(c.lv.buyBelow)}` : 'On the list'; }
+  function mini(t) {
+    const b = closes(t, 65); if (b.length < 2) return '';
+    const v = b.map(x => x[1]), lo = Math.min(...v), hi = Math.max(...v);
+    return `<svg viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path d="${v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * 120).toFixed(1)} ${(28 - (y - lo) / (hi - lo || 1) * 26).toFixed(1)}`).join('')}"/></svg>`;
+  }
+  function sorterHTML() {
+    return STAGE.map(c => {
+      const card = `<span class="mini"><span class="tn"><b>${esc(c.name)}</b><small>${esc(c.s)}</small></span><span class="ts">${esc(stageWords(c))}</span>${mini(c.t)}</span>`;
+      return `<button class="thumb ${FIELD[c.st]}" role="tab" type="button" data-t="${esc(c.t)}" aria-selected="false">${c.st === 'buy' ? `<span class="sel">${HANDLES}${card}</span>` : card}</button>`;
+    }).join('');
+  }
+  function stagePick(t, scroll) {
+    const c = STAGE.find(x => x.t === t) || STAGE[0]; if (!c) return; stageT = c.t;
+    document.querySelectorAll('.thumb').forEach(b => b.setAttribute('aria-selected', b.dataset.t === c.t));
+    const fld = $('#dfield'), art = $('#dart'); if (!fld || !art) return;
+    fld.className = 'field ' + FIELD[c.st];
+    const test = c.a.test || {};
+    art.innerHTML = `
+      <div class="a-head"><div><div class="a-top"><h3>${esc(c.name)}</h3><span class="tk">${esc(c.s)}</span><span class="pillx ${c.st}"><i></i>${esc(stageWords(c))}</span></div>
+        <p class="a-why">${c.text || ''}</p></div>${objectSVG(c.t)}</div>
+      <div class="a-bar"><div class="rng" role="group" aria-label="Time range">${[['1M', 22], ['3M', 65], ['6M', 130], ['All', 9999]].map(([k, d]) => `<button type="button" data-days="${d}" aria-pressed="${d === stageDays}">${k}</button>`).join('')}</div>
+        <p class="a-key"><span><i class="k-bull"></i>Bull</span><span><i class="k-bear"></i>Bear</span><span><i class="k-mixed"></i>Mixed</span><span>Outlined: sceptic seat</span></p></div>
+      <div class="plot" id="dplot"></div><p class="plot-note">Each arrow is an analyst's stance. Tap one to see who, and how it has gone since.</p>
+      <div class="a-cols"><div><h4>The case</h4><p>${esc(c.a.thesis)}</p></div><div><h4>Wrong if</h4><p>${esc(c.a.invalidation)}</p></div><div><h4>Tested by</h4><p>${test.threshold ? `${esc(test.metric)}: ${esc(test.threshold)}${test.by ? `, due ${fmtDate(test.by)}` : ''}` : 'No named test yet'}</p></div></div>
+      <a class="a-more" href="#c/${encodeURIComponent(c.t)}">The full case, the valuation and every tested line</a>`;
+    art.classList.remove('swap'); void art.offsetWidth; art.classList.add('swap');
+    stageDraw();
+    if (scroll) fld.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+  }
+  // The main chart: price, the buy zone, the break line, tags in the gutter, the analysts where they spoke.
+  function stageDraw() {
+    const el = $('#dplot'); if (!el) return;
+    const W = Math.round(el.clientWidth); if (W < 80) return; stageW = W;
+    const narrow = W < 560; el.classList.toggle('narrow', narrow);
+    const c = STAGE.find(x => x.t === stageT), lv = c.lv, bars = closes(c.t, stageDays);
+    if (bars.length < 5) { el.innerHTML = '<p class="muted">No price history for this name yet.</p>'; return; }
+    const ts = bars.map(b => Date.parse(b[0])), vs = bars.map(b => b[1]), last = vs[vs.length - 1], t0 = ts[0], t1 = ts[ts.length - 1];
+    const rows = ((K && K.track) || []).flatMap(a => a.rows || []).filter(r => r.ticker === c.t && Date.parse(r.since) >= t0 && r.price);
+    const latestBy = Object.values(rows.reduce((a, r) => { if (!a[r.handle] || r.since > a[r.handle].since) a[r.handle] = r; return a; }, {}));
+    const buy = lv.buyBelow, add = lv.addBelow != null ? lv.addBelow : buy, brk = lv.breakBelow;
+    let lo = Math.min(...vs, add != null ? add : Infinity, brk != null ? brk : Infinity, ...latestBy.map(r => r.price)), hi = Math.max(...vs, buy != null ? buy : -Infinity, ...latestBy.map(r => r.price));
+    const pad = (hi - lo) * .1; lo -= pad; hi += pad * 1.4;
+    const H = Math.round(Math.max(280, Math.min(430, W * .5))), L = 0, T = 18, B = 28;
+    const tagList = [['buy', 'Buy', buy], ['add', 'Add', add], ['break', 'Break', brk]].filter((v, i, a) => v[2] != null && a.findIndex(z => z[2] === v[2]) === i).map(([k, w, v]) => ({ k, txt: `${w} ${num(v)}`, v })).concat([{ k: 'now', txt: num(last), v: last }]);
+    const R = Math.max(72, Math.round(Math.max(...tagList.map(s => s.txt.length)) * 7.4 + 26));
+    const x = tm => L + (tm - t0) / (t1 - t0 || 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const cyy = v => Math.max(T, Math.min(H - B, y(v)));
+    const rect = (a, b, cls) => a == null || b == null ? '' : (() => { const y1 = cyy(b), y2 = cyy(a); return y2 - y1 > .4 ? `<rect class="${cls}" x="${L}" y="${y1.toFixed(1)}" width="${(W - L - R).toFixed(1)}" height="${(y2 - y1).toFixed(1)}"/>` : ''; })();
+    const step = niceStep(hi - lo, H < 340 ? 3 : 4); let grid = '';
+    for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) { const gy = y(g); if (gy < T || gy > H - B) continue; grid += `<line class="d-grid" x1="${L}" x2="${W - R}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/><text class="d-yt" x="${L + 2}" y="${(gy - 6).toFixed(1)}">${tickFmt(g, step)}</text>`; }
+    const line = vs.map((v, i) => `${i ? 'L' : 'M'}${x(ts[i]).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+    const area = `${line}L${x(t1).toFixed(1)} ${H - B}L${x(t0).toFixed(1)} ${H - B}Z`;
+    const lvl = (v, cls) => v == null ? '' : `<line class="${cls}" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`;
+    const tags = spread(tagList.map(tg => Object.assign(tg, { y: y(tg.v) })), 26, T + 11, H - B - 11);
+    const tagHTML = tags.map((tg, i) => `<span class="ltag lt-${tg.k}" style="left:${W - R + 12}px;top:${tg.ly.toFixed(1)}px;--i:${i}">${esc(tg.txt)}</span>`).join('');
+    const leads = tags.filter(tg => Math.abs(tg.ly - tg.y) > 2).map(tg => `<path class="d-lead" d="M${W - R} ${tg.y.toFixed(1)} L${W - R + 6} ${tg.ly.toFixed(1)}"/>`).join('');
+    const placed = tags.map(tg => ({ x: W - R + 6, y: tg.ly - 12, w: R, h: 24 }));
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const curs = latestBy.sort((a, b) => a.since < b.since ? -1 : 1).map(r => {
+      const px = x(Date.parse(r.since)), py = y(r.price), nm = anName(r.handle), w = narrow ? 0 : nm.length * 7 + 18, h = narrow ? 0 : 22;
+      const flip = px + 13 + w > W - R - 4; const box = { x: flip ? px - 9 - w : px + 13, y: py + 13, w, h };
+      for (let k = 0; k < 8 && placed.some(p => hit(p, box)); k++) box.y += (k % 2 ? -1 : 1) * 26 * (k + 1);
+      box.y = Math.max(T, Math.min(H - B - h, box.y)); placed.push(box);
+      return { r, px, py, flip, dy: box.y - (py + 13) };
+    });
+    const curHTML = curs.map((k, i) => `<button class="cur s-${esc(k.r.stance)}${isSceptic(k.r.handle) ? ' sceptic' : ''}${k.flip ? ' flip' : ''}" type="button" data-t="${esc(c.t)}" data-r="${esc(JSON.stringify(k.r))}" style="left:${k.px.toFixed(1)}px;top:${k.py.toFixed(1)}px;--i:${i}" aria-label="${esc(anName(k.r.handle))}, ${esc(k.r.stance)} on ${dShort(k.r.since)}">${ARROW}<span class="pill" style="top:${(13 + k.dy).toFixed(1)}px">${esc(anName(k.r.handle))}</span></button>`).join('');
+    let sel = '';
+    if (c.st === 'buy') {
+      const nowTag = tags.find(tg => tg.k === 'now'), bx = x(t1) - 22, by = Math.min(y(last), nowTag.ly) - 18;
+      sel = `<div class="sel" style="left:${bx.toFixed(1)}px;top:${by.toFixed(1)}px;width:${(W - R + 12 + nowTag.txt.length * 7.4 + 18 - bx + 8).toFixed(1)}px;height:${(Math.abs(y(last) - nowTag.ly) + 36).toFixed(1)}px"><span class="tag blue sel-tag">Waiting on you</span>${HANDLES}</div>`;
+    }
+    const id = regChart({ W, H, x0: L, x1: W - R, t0, t1, x, y, series: [{ label: c.s, pts: ts.map((tm, i) => [tm, vs[i]]) }], fmt: v => `${num(v)} ${c.cur}`, note: buy ? v => `${v >= buy ? '+' : '−'}${Math.abs((v / buy - 1) * 100).toFixed(1)}% vs the buy line` : null });
+    el.innerHTML = `<svg class="dz" data-ch="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.name)}: ${bars.length} daily closes against its buy zone and break line, with ${curs.length} analyst stances marked">
+        ${rect(add, buy, 'd-band')}${rect(brk != null ? brk : lo, add, 'd-band2')}${grid}${monthTicks(ts, x, H - 8, W - R)}${lvl(add, 'd-add')}${lvl(buy, 'd-buy')}${lvl(brk, 'd-break')}<path class="d-area" d="${area}"/><path class="d-line" pathLength="1" d="${line}"/>${leads}<circle class="d-dot" cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4.5"/>${hairs(T, H - B)}</svg>
+      <div class="over">${tagHTML}${sel}${curHTML}</div>`;
+  }
+  let stageRO = null;
+  function stageWire() {
+    const s = $('#dsorter'), a = $('#dart'), f = $('#dfield'); if (!s || !a) return;
+    s.addEventListener('click', e => { const b = e.target.closest('.thumb'); if (b) stagePick(b.dataset.t); });
+    s.addEventListener('keydown', e => {
+      if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const all = [...s.querySelectorAll('.thumb')], i = all.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault(); const n = all[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]; n.focus(); stagePick(n.dataset.t);
+    });
+    a.addEventListener('click', e => { const b = e.target.closest('.rng button'); if (b) { stageDays = +b.dataset.days; stagePick(stageT); } });
+    if (stageRO) stageRO.disconnect();
+    stageRO = new ResizeObserver(() => { const el = $('#dplot'); if (el && Math.abs(el.clientWidth - stageW) > 4) stageDraw(); });
+    stageRO.observe(f);
+  }
+
+  // ---------- the record, the calendar and the close ----------
+  function divBar(v, max) { const w = Math.min(50, Math.abs(v) / (max || 1) * 50); return `<span class="div"><i class="${v >= 0 ? 'up' : 'dn'}" style="${v >= 0 ? 'left:50%' : `left:${(50 - w).toFixed(1)}%`};width:${w.toFixed(1)}%"></i></span>`; }
+  function recordD(rows, analysts, bench, stats) {
+    const ed = rows.slice().sort((a, b) => b.edge - a.edge), mx = Math.max(...ed.map(e => Math.abs(e.edge)), 1);
+    const an = analysts.filter(t => t.scored > 0 && t.avgEdge != null).sort((a, b) => b.avgEdge - a.avgEdge), amx = Math.max(...an.map(t => Math.abs(t.avgEdge)), 1);
+    return `<div class="stats">${stats.map(s => `<div class="stat"><b>${s[0]}</b><span>${s[1]}</span></div>`).join('')}</div>
+      <div class="lists">
+        <div><h3>Each call against ${esc(bench)}</h3><p class="sub">Points ahead or behind since it opened</p><div class="rows">${ed.map(r => `<a class="drow" href="#c/${encodeURIComponent(r.ticker)}"><span class="nm"><b>${esc((nameOf(r.ticker) || r.name || r.ticker).split(' (')[0])}</b><small>opened ${dShort(r.opened)}${r.closed ? ', closed' : ''}</small></span>${divBar(r.edge, mx)}<span class="v">${sgn(r.edge)}</span></a>`).join('')}</div></div>
+        ${an.length ? `<div><h3>Whose stances have worked</h3><p class="sub">Average points against ${esc(bench)} on each analyst's scored stances</p><div class="rows">${an.map(t => `<div class="drow"><span class="nm"><b>${esc(anName(t.handle))}</b><small>${t.scored} scored, ${t.hitRate}% right${isSceptic(t.handle) ? ', sceptic seat' : ''}</small></span>${divBar(t.avgEdge, amx)}<span class="v">${sgn(t.avgEdge)}</span></div>`).join('')}</div></div>` : ''}
+      </div>`;
+  }
+  function calD(evs, today) {
+    const d0 = new Date(today + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - ((d0.getUTCDay() + 6) % 7));
+    let out = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(d0); d.setUTCDate(d0.getUTCDate() + i); const iso = d.toISOString().slice(0, 10), here = evs.filter(e => e.date === iso);
+      out += `<div class="day${iso < today ? ' past' : ''}${iso === today ? ' today' : ''}${here.length ? ' has' : ''}"><span class="dnum">${i === 0 || d.getUTCDate() === 1 ? dShort(iso) : d.getUTCDate()}</span>${here.map(e => `<div class="ev">${e.t ? `<b>${esc(shortT(e.t))}</b>` : ''}${esc(e.text)}</div>`).join('')}</div>`;
+    }
+    const later = evs.filter(e => { const end = new Date(d0); end.setUTCDate(end.getUTCDate() + 14); return e.date >= end.toISOString().slice(0, 10); }).slice(0, 4);
+    return `<div class="wcal">${out}</div>${later.length ? `<ul class="later">${later.map(e => `<li><time>${dShort(e.date)}</time>${e.t ? `<b>${esc(shortT(e.t))}</b> ` : ''}${esc(e.text)}</li>`).join('')}</ul>` : ''}`;
+  }
+  const GLASSES = '<svg class="glasses" viewBox="0 0 220 120" aria-hidden="true"><circle pathLength="1" cx="58" cy="70" r="36"/><circle pathLength="1" cx="162" cy="70" r="36"/><path pathLength="1" d="M94 66c10-8 22-8 32 0"/><path pathLength="1" d="M22 62 6 34"/><path pathLength="1" d="M198 62l16-28"/><path pathLength="1" d="M40 60c6-10 16-14 26-12"/><path pathLength="1" d="M144 60c6-10 16-14 26-12"/></svg>';
+  function closeD(pushback, more) {
+    const pb = (pushback || []).filter(Boolean).slice(0, 2);
+    return pb.length ? `<section class="dsec2 dclose reveal" id="d-close"><div class="dwrap dclose-in">${GLASSES}<div><h2>What would make this week wrong?</h2>${pb.map(p => `<p>${esc(p)}</p>`).join('')}${more || ''}</div></div></section>` : '';
+  }
+  // One-time arrivals: record bars grow and the glasses draw themselves when they first come into view.
+  function arrive(root) {
+    root.querySelectorAll('.stats b').forEach(b => b.classList.add('cnt'));
+    if (REDUCED || !('IntersectionObserver' in window)) { root.querySelectorAll('.reveal').forEach(s => s.classList.add('in')); return; }
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .25 });
+    root.querySelectorAll('.reveal').forEach(s => io.observe(s));
+    root.querySelectorAll('.stats b').forEach(b => {
+      const m = /^([−+-]?)(\d+(?:\.\d+)?)(.*)$/.exec(b.textContent.trim()); if (!m) return;
+      const end = parseFloat(m[2]), dec = (m[2].split('.')[1] || '').length, tail = m[3];
+      const o = new IntersectionObserver(es => { if (!es[0].isIntersecting) return; o.disconnect(); const t0 = performance.now();
+        const f = now => { const k = Math.min(1, (now - t0) / 1000), e = 1 - Math.pow(1 - k, 3); b.textContent = m[1] + (end * e).toFixed(dec) + tail; if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }, { threshold: .6 });
+      b.textContent = m[1] + (0).toFixed(dec) + tail; o.observe(b);
+    });
+  }
+
+  // ---------- the private issue ----------
+  function renderWeekD() {
+    const el = $('#week');
+    if (!K || !K.memos || !K.memos.length) { noDesk(el); return; }
+    const m = K.memos[Math.min(deskIdx, K.memos.length - 1)], latest = deskIdx === 0;
+    STAGE = m.accumulate.filter(isCall).map(a => {
+      const s = callState(m, a, latest), q = (K.quotes || {})[a.ticker] || {};
+      const lv = Object.assign({}, a.levels || {}, latest && LV[a.ticker] ? LV[a.ticker] : {});
+      const st = ['frozen', 'exit1', 'exit2'].includes(s.state) ? 'frozen' : ['buy', 'add', 'trigger'].includes(s.state) ? 'buy' : 'wait';
+      return { a, t: a.ticker, s: shortT(a.ticker), name: a.name.split(' (')[0], lv, price: latest ? q.price : closeOn(a.ticker, m.date), cur: lv.currency || q.currency || '', st, label: s.label, text: s.text };
+    });
+    VOICES = m.voices || [];
+    const waiting = STAGE.filter(c => c.st === 'buy'), first = waiting[0];
+    if (!STAGE.some(c => c.t === stageT)) stageT = (first || STAGE[0] || {}).t || '';
+    const watch = m.accumulate.filter(isWatch);
+    const nextMemo = deskIdx > 0 ? K.memos[deskIdx - 1].date : '9999-12-31';
+    const VER = { confirms: 'confirms the call', mixed: 'mixed for the call', breaks: 'breaks the call' };
+    const since = (K.events || []).filter(e => e.date > m.date && e.date < nextMemo && !isMine(m, e.ticker)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+    const hh = heroHead(m.verdict || m.headline);
+    const frozenN = STAGE.filter(c => c.st === 'frozen').length, waitN = STAGE.filter(c => c.st === 'wait').length;
+    const centre = first ? `<div class="sel">${deskCursor(120, -34)}<span class="tag blue sel-tag">Waiting on you</span>${HANDLES}
+        <div class="wait-card"><div class="wc-top"><h2>${esc(first.name)} is ${first.label === 'Add zone' ? 'in its add zone' : 'in its buy zone'}</h2>${objectSVG(first.t)}</div>
+          <p>${first.text}</p>
+          <dl><div><dt>Last</dt><dd>${num(first.price)}</dd></div><div><dt>Buy line</dt><dd>${num(first.lv.buyBelow)}</dd></div><div><dt>Break line</dt><dd>${num(first.lv.breakBelow)}</dd></div></dl>
+          <button class="wc-open" type="button" data-open="${esc(first.t)}">Open the call</button>${waiting.length > 1 ? `<span class="wc-more">and ${waiting.length - 1} more in the zone</span>` : ''}</div></div>`
+      : `<div class="wait-card"><h2>Nothing waits on you this week</h2><p>No open call is in its buy zone: ${waitN} waiting for their lines${frozenN ? `, ${frozenN} frozen under a break line` : ''}. The desk will say when one gets there.</p></div>`;
+    const st = recordStats();
+    const from = latest ? todayMYT : m.date, evs = [];
+    (m.market.calendar || []).forEach(x => { if (!(x.ticker && isMine(m, x.ticker))) evs.push({ date: x.date, t: x.ticker, text: x.event }); });
+    STAGE.forEach(c => { const t = c.a.test; if (t && t.by && !evs.some(u => u.t === c.t && u.date === t.by)) evs.push({ date: t.by, t: c.t, text: `${c.name}'s test: ${t.metric}` }); });
+    evs.sort((p, q) => p.date.localeCompare(q.date));
+    el.innerHTML = `<article class="dweek">
+      <section class="dhero canvasbg" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
+        <div class="dhero-text">
+          <p class="dateline">Issue of ${fmtDate(m.date)}, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}${latest ? '' : ', a past issue'} ${issuePick('issue-pick')}</p>
+          <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
+          ${m.verdict ? `<p class="lede">${esc(m.headline)}</p>` : hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
+          ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(VER[e.verdict] || e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
+          <div class="actions">${first ? `<button class="btn" type="button" data-open="${esc(first.t)}">Open ${esc(first.name)}</button>` : `<a class="btn" href="#d-calls">See the calls</a>`}<a class="btn-2" href="#d-close">Read the other side</a></div>
+        </div>
+        ${roomHTML(VOICES, centre)}
+      </div></section>
+
+      <section class="dsec2" id="d-calls" aria-labelledby="d-calls-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-calls-h">${STAGE.length === 1 ? 'One call' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][STAGE.length] || STAGE.length} calls`}, <span class="g">each against its own lines</span></h2><p>The analysts' cursors sit on the day and price where each one took a side. Point at one to read what they said and how it has gone since.</p></div>
+        ${STAGE.length ? `<div class="dstage"><div class="sorter" id="dsorter" role="tablist" aria-label="Calls">${sorterHTML()}</div><div class="field" id="dfield"><article class="artifact" id="dart" role="tabpanel"></article></div></div>` : '<p class="muted">Nothing meets the bar this week.</p>'}
+        ${watch.length ? `<div class="also-d"><h3>Also watching</h3>${watch.map(a => `<p><a href="#c/${encodeURIComponent(a.ticker)}">${esc(a.name.split(' (')[0])}</a> ${a.levels && a.levels.buyBelow != null ? `revisit at ${num(a.levels.buyBelow)} ${esc(a.levels.currency || '')}. ` : ''}${a.test ? `Back on the list only if ${esc(a.test.metric)}: ${esc(a.test.threshold)}.` : esc(a.invalidation)}</p>`).join('')}</div>` : ''}
+      </div></section>
+
+      <section class="dsec2" aria-labelledby="d-now-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-now-h">What changed, <span class="g">this week</span></h2><p>The picture the calls rest on, from the posts and the sources behind them.</p></div>
+        <ol class="dnow">${m.picture.now.map(p => `<li>${lead(p)}</li>`).join('')}</ol>
+      </div></section>
+
+      <section class="dsec2 reveal" id="d-record" aria-labelledby="d-rec-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-rec-h">The record, <span class="g">losses included</span></h2><p>${honesty(st)}</p></div>
+        ${st.n ? recordD(st.rows, (K.track || []), K.bench, [[`${st.ahead} of ${st.n}`, `calls ahead of ${esc(K.bench)} since they opened`], [sgn(st.avg), `points against ${esc(K.bench)}, the average across all ${st.n}`], st.labN ? [`${st.labPassed} of ${st.labN}`, 'timing setups passed the back-test'] : [`${st.rows.filter(r => r.closed).length}`, 'calls closed']]) : '<p class="muted">No calls yet.</p>'}
+        <a class="a-more" href="#record">The full record, with the chart and every line the desk has drawn</a>
+      </div></section>
+
+      <section class="dsec2" aria-labelledby="d-cal-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-cal-h">The next two weeks</h2><p>The dates this issue is watching, from results to rulings, and the tests the calls have named.</p></div>
+        ${calD(evs, from)}
+        ${m.picture.next.length ? `<ul class="dnext">${m.picture.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>` : ''}
+      </div></section>
+      ${closeD(m.pushback, '<a class="a-more" href="#workings">The full memo, folded, in Workings</a>')}
+      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source in the memo. Your holdings, pots and money live in My book and never appear on this page.</footer>
+    </article>`;
+    stageWire(); if (stageT) stagePick(stageT);
+    arrive(el);
+    el.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => stagePick(b.dataset.open, true)));
+    const sel = $('#issue-pick');
+    if (sel) sel.addEventListener('change', () => { deskIdx = +sel.value; renderWeekD(); window.scrollTo(0, 0); });
+  }
+
+  // ---------- the public issue: the same canvas, without anyone's lines or money ----------
+  function renderPubWeekD() {
+    const el = $('#week');
+    const m = P.issues[Math.min(pubIdx, P.issues.length - 1)], latest = pubIdx === 0, mk = m.market || {}, st = pubStats();
+    VOICES = m.voices || []; STAGE = [];
+    const hh = heroHead(m.headline || 'This week on the AI supply chain.');
+    const centre = `<div class="wait-card pub"><h2>${st.n ? `${st.ahead} of ${st.n} calls ahead of ${esc(P.bench)}` : 'No calls yet'}</h2>
+      <p>${st.n ? `Every call the desk has made, marked against ${esc(P.bench)} from the day it opened, ${sgn(st.avg)} points on average. Losses stay on the board.` : 'The record starts with the first call.'}</p>
+      <a class="wc-open" href="#d-record">See the record</a></div>`;
+    const from = latest ? todayMYT : m.date;
+    const evs = (mk.calendar || []).map(x => ({ date: x.date, t: x.ticker, text: x.event })).sort((p, q) => p.date.localeCompare(q.date));
+    el.innerHTML = `<article class="dweek">
+      <section class="dhero canvasbg" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
+        <div class="dhero-text">
+          <p class="dateline">Issue of ${fmtDate(m.date)}${m.window ? `, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}` : ''}${latest ? '' : ', a past issue'}</p>
+          <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
+          ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
+          <p class="lede sub">Analysts on X who follow the AI hardware chain, sceptics included, read and argued with every week. Every figure links to its source. Research, not advice.</p>
+          <div class="actions"><a class="btn" href="#d-board">Bulls against bears</a><a class="btn-2" href="#d-close">Read the other side</a></div>
+        </div>
+        ${roomHTML(VOICES, centre)}
+      </div></section>
+      ${(m.now || []).length ? `<section class="dsec2" aria-labelledby="d-now-h"><div class="dwrap"><div class="sec-h"><h2 id="d-now-h">What changed, <span class="g">this week</span></h2><p>The picture, from the posts and the sources behind them.</p></div><ol class="dnow">${m.now.map(p => `<li>${lead(p)}</li>`).join('')}</ol></div></section>` : ''}
+      <section class="dsec2" id="d-board" aria-labelledby="d-board-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-board-h">Bulls against bears</h2><p>Each name is a tug-of-war: bears pull left, bulls pull right. Open a row for every view; tap a dot for the post.</p></div>
+        <div class="dboard">${pubBoard(m)}</div></div></section>
+      ${(mk.summary || []).length ? `<section class="dsec2" aria-labelledby="d-mk-h"><div class="dwrap"><div class="sec-h"><h2 id="d-mk-h">Market wrap</h2><p>The week's tape, in the analysts' terms.</p></div><div class="dnow plain">${paras(mk.summary)}</div>
+        ${(mk.movers || []).length ? `<div class="movers-d">${mk.movers.map(x => `<div><b>${esc(shortT(x.ticker))}</b><span class="v ${x.chg1w >= 0 ? 'up' : 'dn'}">${x.chg1w == null ? '—' : (x.chg1w >= 0 ? '+' : '−') + Math.abs(x.chg1w).toFixed(1) + '%'}</span><p>${esc(x.why || '')}</p></div>`).join('')}</div>` : ''}</div></section>` : ''}
+      <section class="dsec2 reveal" id="d-record" aria-labelledby="d-rec-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-rec-h">The record, <span class="g">losses included</span></h2><p>Every call the desk has made, marked against ${esc(P.bench)} from the day it opened. Nothing is edited after the fact.</p></div>
+        ${st.n ? recordD(st.rows, (P.analysts || []), P.bench, [[`${st.ahead} of ${st.n}`, `calls ahead of ${esc(P.bench)} since they opened`], [sgn(st.avg), `points against ${esc(P.bench)}, the average`], [`${st.rows.filter(r => r.closed).length}`, 'calls closed']]) : '<p class="muted">No calls yet.</p>'}
+      </div></section>
+      <section class="dsec2" aria-labelledby="d-cal-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="d-cal-h">The next two weeks</h2><p>The dates this issue is watching.</p></div>
+        ${calD(evs, from)}
+        ${(m.next || []).length ? `<ul class="dnext">${m.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>` : ''}
+      </div></section>
+      ${closeD(m.pushback)}
+      <footer class="dwrap dfoot">Research support, not advice. Prices from a dated sheet snapshot${P.pricesAsOf ? ` at ${esc(fmtMYT(P.pricesAsOf))}` : ''}; every other figure links to its source.</footer>
+    </article>`;
+    arrive(el);
   }
 
   // ---------- drawer ----------
@@ -1338,6 +1799,7 @@
           <div class="sub"><a href="#map" data-layer="${esc(l.id)}">${esc(l.name)}</a></div></div>
         <button class="close" aria-label="Close">×</button>
       </div>
+      <div class="dr-art st-${esc(l.stage || 'supply')}">${layerArt(l.id || c.layer)}<span>${esc(l.name || '')}</span></div>
       <p class="what">${esc(c.what)}</p>
       <p class="role">${esc(c.role)}</p>
       ${deskBlock(t) || pubBlock(t)}
@@ -1374,7 +1836,7 @@
   function showView(v) {
     if (!canShow(v)) v = 'map';
     if (v !== view) window.scrollTo(0, 0);
-    view = v;
+    view = v; document.body.dataset.view = v;
     DESK_VIEWS.concat(GUIDE_VIEWS).forEach(id => { $('#view-' + id).hidden = id !== v; });
     const guide = GUIDE_VIEWS.includes(v);
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.view === v || (guide && a.dataset.view === 'map')));
@@ -1386,7 +1848,7 @@
   }
   function render() {
     const q = $('#q').value.trim();
-    if (view === 'week') HAS_DESK ? renderWeek() : renderPubWeek();
+    if (view === 'week') HAS_DESK ? renderWeekD() : renderPubWeekD();
     else if (view === 'record') HAS_DESK ? renderRecord() : renderPubRecord();
     else if (view === 'book') renderBook();
     else if (view === 'workings') renderDesk();
@@ -1430,13 +1892,13 @@
     if (e.target.closest('[data-hold]')) { hideHold = !hideHold; try { localStorage.setItem('aie-hide-holdings', hideHold ? '1' : '0'); } catch (err) { /* not remembered */ } applyHold(); render(); return; }
     const lb = e.target.closest('[data-lens]');
     if (lb) { lens = lb.dataset.lens; try { localStorage.setItem('aie-lens', lens); } catch (err) { /* not remembered */ } render(); return; }
-    const cell = e.target.closest('.cell[data-layer], .fnode[data-layer]');
+    const cell = e.target.closest('.cell[data-layer], .fnode[data-layer], button[data-layer]');
     if (cell) { const el = $('#layer-' + CSS.escape(cell.dataset.layer)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     const fh = e.target.closest('.fold > h2, .fold > .cp-title');
     if (fh && !e.target.closest('button')) { const f = fh.parentElement; f.classList.toggle('open'); const h2 = f.querySelector('h2'); if (h2) h2.setAttribute('aria-expanded', f.classList.contains('open')); return; }
     const jump = e.target.closest('[data-jump]');
     if (jump) { const el = document.getElementById(jump.dataset.jump); if (el) { if (el.tagName === 'DETAILS') el.open = true; el.classList.add('open'); el.querySelectorAll('.fold').forEach(f => f.classList.add('open')); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
-    const chipEl = e.target.closest('.chip, .ch-name');
+    const chipEl = e.target.closest('.chip, .ch-name, .co-row');
     if (chipEl) { location.hash = 'c/' + encodeURIComponent(chipEl.dataset.t); return; }
     const tag = e.target.closest('[data-n]');
     if (tag) { tlNarr = tag.dataset.n; if (view !== 'timeline') location.hash = 'timeline' + (tlNarr ? '/' + tlNarr : ''); else { history.replaceState(null, '', '#timeline' + (tlNarr ? '/' + tlNarr : '')); render(); } return; }
@@ -1467,7 +1929,13 @@
     if (exact || hits.length === 1) location.hash = 'c/' + encodeURIComponent((exact || hits[0]).ticker);
   });
   window.addEventListener('hashchange', route);
-  document.addEventListener('mousemove', onChartMove);
+  document.addEventListener('pointermove', onChartMove);
+  document.addEventListener('pointerdown', onChartMove);
+  document.addEventListener('click', onRange, true);
+  // Charts redraw at their real width whenever the page, a section or the window changes size.
+  new MutationObserver(ms => { if (ms.some(m => !(m.target.closest && m.target.closest('#tip')))) queueFit(); }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', queueFit);
+  document.addEventListener('toggle', queueFit, true);
   window.addEventListener('scroll', () => { $('#tip').hidden = true; }, { passive: true });
   const setHdr = () => document.documentElement.style.setProperty('--hdr', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', setHdr); setHdr();
@@ -1563,7 +2031,7 @@
     const md = e.target.closest('[data-mode]');
     if (md) { mode = md.dataset.mode; try { localStorage.setItem('aie-mode', mode); } catch (err) { /* not kept */ } const is = $('.issue'); if (is) is.classList.toggle('skim', mode === 'skim'); document.querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-pressed', b.dataset.mode === mode); }); return; }
     const wk = e.target.closest('[data-issue]');
-    if (wk) { pubIdx = +wk.dataset.issue; renderPubWeek(); railToc(); window.scrollTo(0, 0); }
+    if (wk) { pubIdx = +wk.dataset.issue; renderPubWeekD(); railToc(); window.scrollTo(0, 0); }
   }, true);
 
   // the floating toolbar: Brief / Full, the week stepper, Jump, back to top
@@ -1592,18 +2060,18 @@
   $('.brand b').textContent = HAS_DESK ? 'AI Supply Desk' : D.meta.title;
   $('.brand').setAttribute('href', '#' + HOME);
   document.querySelectorAll('.desk-tab').forEach(a => { a.hidden = !canShow(a.dataset.view); });
-  // Night by default; a day look for bright rooms, remembered per browser.
+  // Day by default since design D (1 Dec 2026); night for dark rooms, remembered per browser.
   const themeBtn = $('#theme');
   const SUN = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>';
   const MOON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>';
   function setThemeLabel() {
-    const dark = document.documentElement.dataset.theme !== 'light';
+    const dark = document.documentElement.dataset.theme === 'dark';
     themeBtn.innerHTML = (dark ? SUN : MOON) + `<span>${dark ? 'Day' : 'Night'}</span>`;
     themeBtn.setAttribute('aria-label', dark ? 'Switch to day' : 'Switch to night'); themeBtn.setAttribute('aria-pressed', dark);
-    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#070708' : '#f1f1f3';
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#1b1a18' : '#f4efe6';
   }
   themeBtn.addEventListener('click', () => {
-    const dark = document.documentElement.dataset.theme === 'light';
+    const dark = document.documentElement.dataset.theme !== 'dark';
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     try { localStorage.setItem('aie-look', dark ? 'dark' : 'light'); } catch (e) { /* not remembered */ }
     setThemeLabel();
