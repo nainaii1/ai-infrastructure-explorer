@@ -44,8 +44,8 @@ page for whether the date is confirmed.
    within 3% of its buy or break line, an event update just written. A name that
    was already frozen or already in its zone yesterday is not news; leave it
    out. Add the TIDE line only if the tide changed. Nothing → "Nothing to do."
-2. **BY NAME** — the window's news grouped under the ticker it touches, held
-   names and shots first, then core list, then the fund ETFs. One line each,
+2. **BY NAME** — the window's news grouped under the ticker it touches,
+   watchlist names and shots first, then core list, then the fund ETFs. One line each,
    naming the analyst. At most 4 names; skip names with nothing new. Prefer new
    numbers, guidance, stance changes. Mark anything you did not check
    "unconfirmed".
@@ -56,7 +56,8 @@ page for whether the date is confirmed.
    `market.calendar`, date plus ticker, "(expected)" if not confirmed. Max 4.
 
 Leave out reposts of news everyone has, hype with no number ("BUY BUY BUY"),
-and the money and pots lines (they are on the page). Never quote subscriber
+and any money, position size or "your holdings" line (the desk holds no money
+since 5 Dec 2026; sizing lives in the portfolio dashboard). Never quote subscriber
 (PAID/SCREENSHOT) posts verbatim. If the collector reported failures, put one
 line at the very top.
 

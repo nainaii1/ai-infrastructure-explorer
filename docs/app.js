@@ -40,10 +40,10 @@
   function devsFor(ticker) { return devs.filter(d => d.companies.includes(ticker)); }
 
   // ---------- map, with lenses that lay the desk over the chain ----------
-  // plain: the guide · desk: what the desk holds or watches · mood: analysts' live stances · news: logged developments
+  // plain: the guide · desk: the desk's calls, watchlist and watch names · mood: analysts' live stances · news: logged developments
   const LENSES = {
     plain: { label: 'Plain', note: 'The chain as the guide describes it.' },
-    desk: { label: 'My book', note: 'Names on the latest memo: green ring = accumulate call, blue = holding, dashed = watch. Shows where the book is concentrated.' },
+    desk: { label: 'Desk names', note: 'Names on the latest memo: green ring = accumulate call, blue = watchlist, dashed = watch. Shows where the desk is concentrated.' },
     mood: { label: 'Analyst mood', note: `Live stances from the roster (seen in the last ${45} days): ▲ bull, ▼ bear. Green = net bull, red = net bear, amber = split.` },
     news: { label: 'News flow', note: 'Dated developments logged in the last 90 days. Darker = busier.' }
   };
@@ -69,7 +69,7 @@
     devs.forEach(d => { if (d.date >= cut90 && d.date <= today) d.companies.forEach(t => { news[t] = (news[t] || 0) + 1; }); });
     return (lensData = { act, mood, news });
   }
-  const ACT_SHORT = { accumulate: 'call', holding: 'holding', watch: 'watch', trim: 'trim', avoid: 'avoid' };
+  const ACT_SHORT = { accumulate: 'call', track: 'watchlist', watch: 'watch', trim: 'trim', avoid: 'avoid' };
   function lensDeco(t) {
     const L = lensIndex();
     if (lens === 'desk' && L.act[t]) return { cls: 'lz-' + L.act[t], badge: ACT_SHORT[L.act[t]] };
@@ -84,9 +84,9 @@
   function layerStat(l) {
     const L = lensIndex(), ts = D.companies.filter(c => c.layer === l.id).map(c => c.ticker);
     if (lens === 'desk') {
-      const n = { accumulate: 0, holding: 0, watch: 0 }; ts.forEach(t => { if (n[L.act[t]] != null) n[L.act[t]]++; });
-      const parts = [n.accumulate && `${n.accumulate} call${n.accumulate > 1 ? 's' : ''}`, n.holding && `${n.holding} holding${n.holding > 1 ? 's' : ''}`, n.watch && `${n.watch} watch`].filter(Boolean);
-      return { v: n.accumulate + n.holding, text: parts.join(' · ') || 'nothing on the book' };
+      const n = { accumulate: 0, track: 0, watch: 0 }; ts.forEach(t => { if (n[L.act[t]] != null) n[L.act[t]]++; });
+      const parts = [n.accumulate && `${n.accumulate} call${n.accumulate > 1 ? 's' : ''}`, n.track && `${n.track} on the watchlist`, n.watch && `${n.watch} watch`].filter(Boolean);
+      return { v: n.accumulate + n.track, text: parts.join(' · ') || 'nothing on the desk' };
     }
     if (lens === 'mood') {
       let b = 0, r = 0; ts.forEach(t => { if (L.mood[t]) { b += L.mood[t].bull; r += L.mood[t].bear; } });
@@ -221,7 +221,7 @@
     return `<span class="co-tile st-${esc((byLayer[c.layer] || {}).stage || 'supply')}" aria-hidden="true">${esc(lab)}</span>`;
   }
   function news90(t) { return lensIndex().news[t] || 0; }
-  // Private only: what the desk thinks of a name, as quiet marks (holdings hide with "Hide holdings").
+  // Private only: what the desk thinks of a name, as quiet marks.
   function deskMark(t) {
     if (!(window.DESK && DESK.memos && DESK.memos.length)) return '';
     const L = lensIndex(), act = L.act[t], m = L.mood[t];
@@ -635,9 +635,9 @@
     return `<svg class="rc" data-ch="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Each call's return minus ${esc(K.bench)}'s since it opened, in percentage points">${grid}${monthTicks(days, x, H - 8, W - R)}<text class="zl" x="${L + 6}" y="${(y(0) - 6).toFixed(1)}">${esc(K.bench)} = 0</text>${lines}${labels}${hairs(T, H - B)}</svg>`;
   }
 
-  // The top of the Desk: every name against its zones, the calls against SMH, what is next, where the book sits.
+  // Every chart: every name against its zones, the calls against SMH, what is next, where the names sit.
   const ZSHORT = { add: 'Add zone', buy: 'Buy zone', hold: 'Hold', above: 'No adding', trim: 'Trim zone' };
-  const GROUPS = [['accumulate', 'Calls'], ['holding', 'Holdings'], ['watch', 'Watch']];
+  const GROUPS = [['accumulate', 'Calls'], ['track', 'Watchlist'], ['watch', 'Watch']];
   function cockpit(m) {
     const rows = m.accumulate.map(a => {
       const lv = LV[a.ticker] || (a.levels && Object.assign({ action: a.action, currency: '' }, a.levels));
@@ -665,95 +665,94 @@
     m.accumulate.forEach(a => { if (a.test && a.test.by && a.test.by >= todayMYT) up.push({ date: a.test.by, text: `Test due: ${a.test.metric}`, t: a.ticker, src: a.test.source }); });
     up.sort((p, q) => p.date.localeCompare(q.date));
     const listed = new Set(m.accumulate.map(a => a.ticker));
-    const held = new Set(m.accumulate.filter(a => a.action === 'holding').map(a => a.ticker));
-    const next = up.length ? `<ol class="next">${up.slice(0, 7).map(x => { const n = dayDiff(todayMYT, x.date); return `<li class="${x.t && listed.has(x.t) ? 'mine' : ''}${x.t && held.has(x.t) ? ' h' : ''}"><span class="cd"><b>${n === 0 ? 'today' : n === 1 ? '1 day' : n + ' days'}</b>${fmtDate(x.date)}</span><span>${x.t ? `<b class="tkr">${esc(shortT(x.t))}</b> ` : ''}${esc(x.text)} ${link(x.src)}</span></li>`; }).join('')}</ol>`
+    const next = up.length ? `<ol class="next">${up.slice(0, 7).map(x => { const n = dayDiff(todayMYT, x.date); return `<li class="${x.t && listed.has(x.t) ? 'mine' : ''}"><span class="cd"><b>${n === 0 ? 'today' : n === 1 ? '1 day' : n + ' days'}</b>${fmtDate(x.date)}</span><span>${x.t ? `<b class="tkr">${esc(shortT(x.t))}</b> ` : ''}${esc(x.text)} ${link(x.src)}</span></li>`; }).join('')}</ol>`
       : '<p class="muted small">Nothing dated after today in this memo. The next memo sets the calendar.</p>';
 
-    const book = {};
-    m.accumulate.filter(a => a.action === 'accumulate' || a.action === 'holding').forEach(a => {
+    const perLayer = {};
+    m.accumulate.filter(a => a.action === 'accumulate' || a.action === 'track').forEach(a => {
       const l = byTicker[a.ticker] ? byTicker[a.ticker].layer : '_';
-      (book[l] = book[l] || []).push(a);
+      (perLayer[l] = perLayer[l] || []).push(a);
     });
-    const total = Object.values(book).reduce((s, v) => s + v.length, 0);
-    const bookRows = D.layers.filter(l => book[l.id]).concat(book._ ? [{ id: '_', name: 'Outside the map', stage: 'none' }] : [])
-      .sort((p, q) => book[q.id].length - book[p.id].length)
-      .map(l => `<div class="bk" data-stage="${esc(l.stage)}"><span class="bk-l">${esc(l.name)}</span><span class="bk-u">${book[l.id].map(a => `<i class="u-${esc(a.action)}" title="${esc(a.name)} (${esc(a.action)})">${esc(shortT(a.ticker))}</i>`).join('')}</span><span class="bk-n">${Math.round(book[l.id].length / total * 100)}%</span></div>`).join('');
+    const total = Object.values(perLayer).reduce((s, v) => s + v.length, 0);
+    const bookRows = D.layers.filter(l => perLayer[l.id]).concat(perLayer._ ? [{ id: '_', name: 'Outside the map', stage: 'none' }] : [])
+      .sort((p, q) => perLayer[q.id].length - perLayer[p.id].length)
+      .map(l => `<div class="bk" data-stage="${esc(l.stage)}"><span class="bk-l">${esc(l.name)}</span><span class="bk-u">${perLayer[l.id].map(a => `<i class="u-${esc(a.action)}" title="${esc(a.name)} (${esc(a.action)})">${esc(shortT(a.ticker))}</i>`).join('')}</span><span class="bk-n">${Math.round(perLayer[l.id].length / total * 100)}%</span></div>`).join('');
 
     return `<section class="cockpit" id="d-cockpit">
-      <div class="cp-main dsec"><div class="cp-title"><h2>Where every name sits</h2><span class="muted small">Last ${66} sessions against the memo's zones · closest to its buy line first · prices ${esc(fmtMYT(K.pricesAsOf))}</span><button class="hold-toggle" data-hold aria-pressed="${hideHold}">${hideHold ? 'Show holdings' : 'Hide holdings'}</button></div>
+      <div class="cp-main dsec"><div class="cp-title"><h2>Where every name sits</h2><span class="muted small">Last ${66} sessions against the memo's zones · closest to its buy line first · prices ${esc(fmtMYT(K.pricesAsOf))}</span></div>
         <div class="cp-key"><span><i class="k z-add"></i>add</span><span><i class="k z-buy"></i>buy</span><span><i class="k z-hold"></i>hold</span><span><i class="k z-above"></i>stop adding</span><span><i class="k z-trim"></i>trim</span>${bench ? `<span class="muted">${esc(K.bench)} 5 sessions ${bench.m5 >= 0 ? '+' : ''}${bench.m5.toFixed(1)}%</span>` : ''}</div>
         ${zones}</div>
       <div class="cp-side">
         <div class="dsec"><h2>Calls vs ${esc(K.bench)}</h2><p class="muted small">Each call's return minus ${esc(K.bench)}'s since it opened, in points. Above the line = beating the index. Daily closes.</p>${callsChart() || '<p class="muted small">No price history yet.</p>'}</div>
         <div class="dsec"><h2>Next up</h2>${next}</div>
-        <div class="dsec"><h2>Where the book sits</h2><p class="muted small">Calls and holdings by layer of the chain, by count of names (not money). <span class="u-key u-accumulate">call</span> <span class="u-key u-holding">holding</span></p>${bookRows}</div>
+        <div class="dsec"><h2>Where the names sit</h2><p class="muted small">Calls and watchlist names by layer of the chain, by count of names. <span class="u-key u-accumulate">call</span> <span class="u-key u-track">watchlist</span></p>${bookRows}</div>
       </div></section>`;
   }
 
-  // ---------- command centre (desk.js `brain`, written by desk/build.py from desk/plan.py, money.py, setups.py) ----------
-  // Money, tide, one card per name with its state and room to add, the trade lab and the voices. Amounts are private:
-  // every RM figure sits in .amt and holdings carry .h, so "Hide holdings" removes both.
+  // ---------- Signals (desk.js `brain`, written by desk/build.py from desk/plan.py and desk/setups.py) ----------
+  // The tide, what needs a look, one card per name with its state against its lines, the trade lab and the voices.
+  // No money here since 5 Dec 2026: sizing, cash and positions live in the separate portfolio dashboard, which
+  // reads the desk's one-way feed (desk/store/signals.json).
   const B = (K && K.brain) || {};
-  const rm = v => v == null ? '—' : `<span class="amt">RM ${Math.round(v).toLocaleString('en-US')}</span>`;
   const TIDE = { in: 'Tide in', turning: 'Tide turning', out: 'Tide out', unknown: 'Tide unknown' };
+  const WL = '<i class="wl" title="On the watchlist">watchlist</i>';
   function ccCard(r) {
-    const lv = LV[r.ticker], L = r.levels || {}, held = !!r.pos, cur = r.currency || '';
+    const lv = LV[r.ticker], L = r.levels || {}, cur = r.currency || '';
     let where = '';
     if (r.state === 'frozen') where = `Closed at ${num(r.frozen.close)} on ${fmtDate(r.frozen.since)}, below the break line ${num(r.frozen.line)}. No buying until it closes back above.`;
     else if (r.state === 'trigger') where = `Closed above the trigger ${num(L.buyAbove)}: the plan's buy-on-strength step.`;
-    else if (r.state === 'exit1' || r.state === 'exit2') where = `Closed below your exit step ${r.state.slice(-1)} line ${num(L[r.state])}.`;
+    else if (r.state === 'exit1' || r.state === 'exit2') where = `Closed below its exit step ${r.state.slice(-1)} line ${num(L[r.state])}.`;
     else if (r.distBuy != null) where = r.distBuy <= 0 ? `In the zone: buy line ${num(L.buyBelow)}${L.addBelow != null ? `, add line ${num(L.addBelow)}` : ''}` : `${r.distBuy.toFixed(1)}% above its ${r.action === 'watch' ? 'revisit level' : 'buy line'} ${num(L.buyBelow)}`;
-    const room = r.room ? (r.room.now > 0
-      ? `<div class="nc-room go">Room now ${rm(r.room.now)} <span class="amt">· ${r.room.units} share${r.room.units === 1 ? '' : 's'}</span><small>step ${r.room.allowed} of ${r.room.steps} · ${esc(r.room.pot)} pot${r.room.ifBreaks ? ` · if it breaks: ${rm(r.room.ifBreaks)}` : ''}</small></div>`
-      : `<div class="nc-room"><small>${r.state === 'frozen' ? 'Frozen: no room until it thaws' : `One step is ${rm(r.room.step)} from the ${esc(r.room.pot)} pot, when it reaches the buy line`}</small></div>`) : '';
-    const pos = held ? `<div class="nc-pos amt">You hold ${num(r.pos.units)} at ${num(r.pos.avgCost)} · ${pct(r.pos.pl)} · worth ${rm(r.pos.value)}${r.pos.ofNetWorth != null ? ` (${r.pos.ofNetWorth}% of net worth)` : ''}${r.pos.toCost > 0 ? ` · needs +${r.pos.toCost}% to get back to cost` : ''}${r.pos.atUpside ? ` · at the upside case ${rm(r.pos.atUpside)} (+${r.pos.addsToNetWorth}% of net worth)` : ''}</div>` : '';
-    return `<a class="nc st-${esc(r.state)}${held || r.action === 'holding' ? ' h' : ''}" href="#c/${encodeURIComponent(r.ticker)}">
-      <div class="nc-top"><b>${esc(shortT(r.ticker))}</b><span>${esc(r.name.split(' (')[0])}</span><em class="stt">${esc(r.stateText)}</em></div>
+    const exits = L.exit1 != null ? `<div class="nc-note">Capped: exit steps ${num(L.exit1)}${L.exit2 != null ? ` and ${num(L.exit2)}` : ''} on a daily close${L.buyBack != null ? `, buy back above ${num(L.buyBack)}` : ''}.</div>` : '';
+    return `<a class="nc st-${esc(r.state)}" href="#c/${encodeURIComponent(r.ticker)}">
+      <div class="nc-top"><b>${esc(shortT(r.ticker))}</b><span>${esc(r.name.split(' (')[0])}</span>${r.onWatchlist ? WL : ''}<em class="stt">${esc(r.stateText)}</em></div>
       <div class="nc-px"><b>${r.price == null ? 'no price' : num(r.price) + ' ' + esc(cur)}</b>${r.swing ? `<small>typical day ±${r.swing}%</small>` : ''}${r.priceFrom && r.priceFrom !== 'sheet' ? `<small>${esc(r.priceFrom)}</small>` : ''}</div>
       ${lv && lv.buyBelow != null ? `<div class="nc-chart">${zoneChart(r.ticker, lv, { w: 280, h: 46, days: 66, tight: true })}</div>` : ''}
       <div class="nc-where">${where}${L.breakBelow != null && r.state !== 'frozen' ? ` · break line ${num(L.breakBelow)}` : ''}</div>
-      ${room}${pos}
+      ${exits}
       ${r.note ? `<div class="nc-note">${esc(r.note)}</div>` : ''}
       ${r.next ? `<div class="nc-next"><b>${dayDiff(todayMYT, r.next.date) <= 0 ? 'today' : dayDiff(todayMYT, r.next.date) + 'd'}</b> ${esc(r.next.text)}</div>` : ''}
     </a>`;
   }
   function commandCentre() {
     if (!B.plan) return '';
-    const cap = B.capital, td = B.tide || {}, S = B.setups || {}, P = B.plan;
-    const pot = (k, label) => { const p = cap.pots[k], w = p.budget ? Math.round(p.free / p.budget * 100) : 0; return `<div class="pot"><span>${label}</span><b>${rm(p.free)}</b><i class="meter"><i style="width:${w}%"></i></i><small class="amt">free of ${Math.round(p.budget).toLocaleString('en-US')} · ${p.share}%</small></div>`; };
+    const td = B.tide || {}, S = B.setups || {}, P = B.plan;
+    const count = sts => P.filter(r => sts.includes(r.state)).length;
+    const kpi = (label, v, small, cls) => `<div class="kpi${cls ? ' ' + cls : ''}"><span>${label}</span><b>${v}</b><small>${small}</small></div>`;
     const nexts = P.filter(r => r.next).map(r => Object.assign({ t: r.ticker }, r.next)).sort((a, b) => a.date.localeCompare(b.date));
+    const nd = nexts.length ? dayDiff(todayMYT, nexts[0].date) : null;
+    const nFrozen = count(['frozen']), nZone = count(['buy', 'add', 'trigger']), nExit = count(['exit1', 'exit2']);
     const bar = `<div class="cc-bar">
       <div class="tide t-${esc(td.state)}"><b>${TIDE[td.state] || 'Tide'}</b><small>${esc(td.rule || '')}</small></div>
-      ${cap ? `<div class="pot wide"><span>Deployable</span><b>${rm(cap.deployable)}</b><small class="amt">liquid ${Math.round(cap.liquid).toLocaleString('en-US')} − ${cap.reserveMonths}-month reserve ${Math.round(cap.reserve).toLocaleString('en-US')} · runway ${cap.runwayMonths} months${cap.stale ? ' · <em class="flag">old figures</em>' : ''}</small></div>
-      ${pot('fund', 'Fund pot')}${pot('shots', 'Shots pot')}${pot('trades', 'Quick-trade pot')}` : '<div class="pot wide"><span>Money</span><small>No portfolio summary yet (desk/money.py).</small></div>'}
-      ${nexts.length ? `<div class="pot"><span>Next event</span><b>${dayDiff(todayMYT, nexts[0].date) <= 0 ? 'today' : dayDiff(todayMYT, nexts[0].date) + (dayDiff(todayMYT, nexts[0].date) === 1 ? ' day' : ' days')}</b><small>${esc(shortT(nexts[0].t))} · ${esc(nexts[0].text.slice(0, 60))}</small></div>` : ''}
-      <button class="hold-toggle" data-hold aria-pressed="${hideHold}">${hideHold ? 'Show holdings' : 'Hide holdings'}</button>
+      ${kpi('Frozen', nFrozen, 'closed under a break line: no buying', nFrozen ? 'bad' : '')}
+      ${kpi('In a zone', nZone, 'at or under the buy line, or a trigger hit', nZone ? 'good' : '')}
+      ${kpi('Exit steps', nExit, 'closed under an exit line', nExit ? 'bad' : '')}
+      ${nexts.length ? kpi('Next event', nd <= 0 ? 'today' : nd + (nd === 1 ? ' day' : ' days'), `${esc(shortT(nexts[0].t))} · ${esc(nexts[0].text.slice(0, 60))}`) : kpi('Next event', '—', 'nothing dated in the memo')}
     </div><p class="muted small cc-tide">${esc(td.text || '')}</p>`;
 
     const act = P.filter(r => ['exit2', 'exit1', 'frozen', 'trigger', 'add', 'buy'].includes(r.state));
     const soon = P.filter(r => r.next && dayDiff(todayMYT, r.next.date) <= 2);
+    const wk = daysAgo(7), recent = (K.alerts || []).filter(a => (a.at || '').slice(0, 10) >= wk).slice(0, 5);
     const today = `<section class="dsec cc-sec" id="cc-today"><h2>Today</h2>
-      ${act.length || soon.length ? `<ul class="today">${act.map(r => `<li class="st-${esc(r.state)}${r.pos || r.action === 'holding' ? ' h' : ''}"><em class="stt">${esc(r.stateText)}</em> <b>${esc(r.name.split(' (')[0])}</b> at ${num(r.price)}${r.room && r.room.now ? ` · room ${rm(r.room.now)}` : ''}</li>`).join('')}
-        ${soon.map(r => `<li class="ev${r.pos || r.action === 'holding' ? ' h' : ''}"><em class="stt">${dayDiff(todayMYT, r.next.date) <= 0 ? 'Today' : 'In ' + dayDiff(todayMYT, r.next.date) + 'd'}</em> <b>${esc(r.name.split(' (')[0])}</b> ${esc(r.next.text)}</li>`).join('')}</ul>` : '<p class="muted">Nothing needs you today. Every name is waiting above its line.</p>'}
-      ${(B.bookFlags || []).map(f => `<p class="small amt cc-flag">${esc(f)}</p>`).join('')}</section>`;
+      ${act.length || soon.length ? `<ul class="today">${act.map(r => `<li class="st-${esc(r.state)}"><em class="stt">${esc(r.stateText)}</em> <b>${esc(r.name.split(' (')[0])}</b> at ${num(r.price)}${r.onWatchlist ? ' ' + WL : ''}</li>`).join('')}
+        ${soon.map(r => `<li class="ev"><em class="stt">${dayDiff(todayMYT, r.next.date) <= 0 ? 'Today' : 'In ' + dayDiff(todayMYT, r.next.date) + 'd'}</em> <b>${esc(r.name.split(' (')[0])}</b> ${esc(r.next.text)}</li>`).join('')}</ul>` : '<p class="muted">Nothing needs a look today. Every name is waiting above its line.</p>'}
+      ${recent.length ? `<h4 class="sub">Price alerts, last 7 days</h4><ul class="chg">${recent.map(a => `<li class="k-alert"><time>${esc(fmtMYT(a.at))}</time> ${esc(a.text)}</li>`).join('')}</ul>` : ''}</section>`;
 
     const lane = (id, title, blurb, rows, extra) => `<section class="dsec cc-sec" id="${id}"><h2>${title}</h2><p class="muted small">${blurb}</p>
       ${rows.length ? `<div class="cards">${rows.map(ccCard).join('')}</div>` : '<p class="muted small">No names in this lane yet. The next memo assigns them.</p>'}${extra || ''}</section>`;
     const fundLab = (S.fund || []).map(f => `<div class="scroll"><table class="tat"><thead><tr><th>${esc(f.ticker)}: one unit of cash a month since ${esc(fmtDate(f.from))}</th><th>Return on money set aside</th><th>Share invested</th><th>Worst drop</th></tr></thead><tbody>
       ${[['monthly', 'Buy every month, whatever happens'], ['above200', 'Buy only while above the 200-day'], ['washout', 'Buy only after a washout reversal']].map(([k, l]) => `<tr><td>${l}</td><td class="num">${pct(f.modes[k].ret)}</td><td class="num">${f.modes[k].invested}%</td><td class="num">${f.modes[k].worst}%</td></tr>`).join('')}</tbody></table></div>`).join('');
-    const others = (B.others || []);
-    const oth = others.length ? `<details class="zone-text h"><summary>Other holdings the desk does not cover (${others.length})</summary><div class="scroll"><table class="tat"><tbody>${others.map(o => `<tr><td><b>${esc(o.name)}</b></td><td class="num">${num(o.units)} at ${num(o.avgCost)} ${esc(o.currency)}</td><td class="num">now ${num(o.price)} <small>(${esc(o.priced)})</small></td><td class="num">${pct(o.pl)}</td><td class="num">${rm(o.value)}</td></tr>`).join('')}</tbody></table></div></details>` : '';
 
     const lab = (S.lab || {}).rows || [], tk = S.lab ? S.lab.tide : 'out';
     const good = lab.filter(r => r.tradable);
     const orders = (S.orders || []).slice(0, 8), rec = S.record || {};
     const trades = `<section class="dsec cc-sec" id="cc-trades"><h2>Quick trades</h2>
-      <div class="watch"><b>${good.length ? `${good.length} setup${good.length > 1 ? 's are' : ' is'} tradable today: ${good.map(r => esc(r.label)).join(', ')}.` : 'No setup is tradable today.'}</b> ${good.length ? '' : `With entries you can really get (an order resting at the line, or the next morning's open) none of the six setups beat simply buying on any day, over ${lab.length ? lab[lab.length - 1].all.n : 0} baseline trades on ${(S.lab || { pool: [] }).pool.length} names. The quick-trade pot stays unspent until one earns it.`} Every fill is logged to the paper record below so a setup can prove itself first.</div>
+      <div class="watch"><b>${good.length ? `${good.length} setup${good.length > 1 ? 's are' : ' is'} tradable today: ${good.map(r => esc(r.label)).join(', ')}.` : 'No setup is tradable today.'}</b> ${good.length ? '' : `With entries you can really get (an order resting at the line, or the next morning's open) none of the six setups beat simply buying on any day, over ${lab.length ? lab[lab.length - 1].all.n : 0} baseline trades on ${(S.lab || { pool: [] }).pool.length} names.`} Every fill is logged to the paper record below so a setup can prove itself first.</div>
       <div class="scroll"><table class="tat lab"><thead><tr><th>Setup</th><th>Entry</th><th>Trades</th><th>Wins</th><th>Average result</th><th>vs any day</th><th>Tide ${esc(tk)}</th><th>Verdict</th></tr></thead><tbody>
       ${lab.map(r => `<tr class="${r.tradable ? 'ok' : r.setup === 'anyday' ? 'base' : 'no'}"><td title="${esc(r.what)}"><b>${esc(r.label)}</b></td><td>${esc(r.how)}</td><td class="num">${r.all.n}</td><td class="num">${r.all.winRate}%</td><td class="num">${r.all.avgR >= 0 ? '+' : ''}${r.all.avgR.toFixed(2)}R</td><td class="num">${r.all.edge == null ? '—' : (r.all.edge >= 0 ? '+' : '') + r.all.edge.toFixed(2) + 'R'}</td><td class="num">${r[tk] && r[tk].n ? (r[tk].avgR >= 0 ? '+' : '') + r[tk].avgR.toFixed(2) + 'R <small>of ' + r[tk].n + '</small>' : '—'}</td><td>${r.setup === 'anyday' ? 'the bar to beat' : r.tradable ? (r.thin ? 'tradable, thin edge' : 'tradable') : 'no edge'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small">One trade: stop one typical daily range below the entry, target two above (2 for 1), out after 15 sessions. R is the amount risked, so +0.10R means ten sen earned per ringgit risked, on average. A 2-for-1 trade needs to win more than 33% of the time just to break even. Four years of daily bars, no look-ahead, no costs.</p>
-      ${orders.length ? `<h4 class="sub">Order sheet: where a limit order would rest</h4><div class="scroll"><table class="tat"><thead><tr><th>Name</th><th>Limit at</th><th>From price</th><th>Stop</th><th>Target</th><th>Size for ${rm(cap ? cap.riskPerTrade : null)} at risk</th><th>Status</th></tr></thead><tbody>
-      ${orders.map(o => `<tr class="${o.tradable && !o.blocked ? 'ok' : 'no'}${(P.find(r => r.ticker === o.ticker) || {}).pos ? ' h' : ''}"><td><b>${esc(shortT(o.ticker))}</b> <small>${esc(o.kind)}</small></td><td class="num">${num(o.entry)}</td><td class="num">${o.away == null ? '—' : o.away + '%'}</td><td class="num">${num(o.stop)}</td><td class="num">${num(o.target)}</td><td class="num amt">${o.shares == null ? '—' : o.shares + ' sh · RM ' + o.sizeMYR.toLocaleString('en-US')}</td><td>${o.blocked ? 'blocked: ' + esc(o.blocked) : o.tradable ? 'tradable' : 'watch only: no edge'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <p class="muted small">One trade: stop one typical daily range below the entry, target two above (2 for 1), out after 15 sessions. R is the amount risked, so +0.10R means ten sen earned per ringgit risked, on average. A 2-for-1 trade needs to win more than 33% of the time just to break even. Four years of daily bars, no look-ahead, no costs. Position size is set in your portfolio dashboard, not here.</p>
+      ${orders.length ? `<h4 class="sub">Order sheet: where a limit order would rest</h4><div class="scroll"><table class="tat"><thead><tr><th>Name</th><th>Limit at</th><th>From price</th><th>Stop</th><th>Target</th><th>Status</th></tr></thead><tbody>
+      ${orders.map(o => `<tr class="${o.tradable && !o.blocked ? 'ok' : 'no'}"><td><b>${esc(shortT(o.ticker))}</b> <small>${esc(o.kind)}</small></td><td class="num">${num(o.entry)}</td><td class="num">${o.away == null ? '—' : o.away + '%'}</td><td class="num">${num(o.stop)}</td><td class="num">${num(o.target)}</td><td>${o.blocked ? 'blocked: ' + esc(o.blocked) : o.tradable ? 'tradable' : 'watch only: no edge'}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <p class="small"><b>Paper record</b> since ${rec.since ? esc(fmtDate(rec.since)) : 'today'}: ${rec.closed || 0} closed trade${rec.closed === 1 ? '' : 's'} on tradable setups (${rec.wins || 0} won, ${(rec.totalR || 0) >= 0 ? '+' : ''}${(rec.totalR || 0).toFixed(2)}R), ${rec.open || 0} open.</p></section>`;
 
     const V = B.voices || [], ch = B.chatter || [], RH = B.rosterHealth || { seats: [], cited: [] };
@@ -764,29 +763,24 @@
       <h4 class="sub">Hedge chatter</h4><p class="muted small">Share of the roster's own posts each week that talk about hedges, shorts or raising cash. A rising bar means the voices are getting defensive.</p>
       <div class="chat">${ch.map(c => `<div title="${c.hedge} of ${c.posts} posts"><i style="height:${Math.round(c.share / mx * 100)}%"></i><b>${c.share}%</b><small>${esc(fmtDate(c.week).replace(/ \d{4}$/, ''))}</small></div>`).join('')}</div>
       <h4 class="sub">Roster health, last 31 days</h4>
-      <div class="scroll"><table class="tat"><thead><tr><th>Seat</th><th>Role</th><th>Posts</th><th>Replies</th><th>Median length</th><th>On your names</th><th>Hedge talk</th><th>Hit rate</th><th>Edge vs ${esc(K.bench)}</th></tr></thead><tbody>
-      ${RH.seats.map(x => `<tr><td>@${esc(x.handle)}</td><td>${esc(role(x.handle))}</td><td class="num">${x.posts}</td><td class="num">${x.replies}</td><td class="num">${x.medianLen}</td><td class="num">${x.onYourNames}</td><td class="num">${x.hedgeTalk}</td><td class="num">${x.hitRate == null ? '—' : x.hitRate + '%'}</td><td class="num">${pct(x.avgEdge)}</td></tr>`).join('')}</tbody></table></div>
-      ${RH.cited.length ? `<p class="small muted">Outside accounts your roster cites most: ${RH.cited.map(c => `@${esc(c.handle)} (${c.bySeats} seats, ${c.times}×)`).join(' · ')}.</p>` : ''}</section>`;
+      <div class="scroll"><table class="tat"><thead><tr><th>Seat</th><th>Role</th><th>Posts</th><th>Replies</th><th>Median length</th><th>On tracked names</th><th>Hedge talk</th><th>Hit rate</th><th>Edge vs ${esc(K.bench)}</th></tr></thead><tbody>
+      ${RH.seats.map(x => `<tr><td>@${esc(x.handle)}</td><td>${esc(role(x.handle))}</td><td class="num">${x.posts}</td><td class="num">${x.replies}</td><td class="num">${x.medianLen}</td><td class="num">${x.onTracked != null ? x.onTracked : '—'}</td><td class="num">${x.hedgeTalk}</td><td class="num">${x.hitRate == null ? '—' : x.hitRate + '%'}</td><td class="num">${pct(x.avgEdge)}</td></tr>`).join('')}</tbody></table></div>
+      ${RH.cited.length ? `<p class="small muted">Outside accounts the roster cites most: ${RH.cited.map(c => `@${esc(c.handle)} (${c.bySeats} seats, ${c.times}×)`).join(' · ')}.</p>` : ''}</section>`;
 
-    const hunt = (B.hunt || []).length ? `<h4 class="sub">Hunt list: names you do not own yet</h4><div class="cards v">${B.hunt.map(h => `<div class="vc"><div class="nc-top"><b>${esc(h.ticker)}</b><span>${esc(h.name)}</span></div><p>${esc(h.why)}</p><p class="small"><b>Becomes a shot when:</b> ${esc(h.trigger)}</p><p class="small muted">${Object.entries(h.checks).map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join(' · ')}</p></div>`).join('')}</div>` : '';
-    // My book shows bar, today, lanes and trades; Workings shows the voices.
+    const hunt = (B.hunt || []).length ? `<h4 class="sub">Hunt list: names not tracked yet</h4><div class="cards v">${B.hunt.map(h => `<div class="vc"><div class="nc-top"><b>${esc(h.ticker)}</b><span>${esc(h.name)}</span></div><p>${esc(h.why)}</p><p class="small"><b>Becomes a shot when:</b> ${esc(h.trigger)}</p><p class="small muted">${Object.entries(h.checks || {}).map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join(' · ')}</p></div>`).join('')}</div>` : '';
+    // Signals shows bar, today, lanes and trades; Workings shows the voices.
     return {
       bar, today, trades, voices,
-      lanes: lane('cc-fund', 'Fund', 'The long-term ETF sleeve, bought in steps from the fund pot. The lab below it compares three ways of stepping in on the same history.', P.filter(r => r.sleeve === 'fund'), fundLab) +
-        lane('cc-shots', 'Shots', 'Names that could multiply. Each add is one of three steps: at the buy line, at the add line, and the last only after a milestone passes.', P.filter(r => r.sleeve === 'shot'), hunt + oth) +
-        lane('cc-core', 'Core list', 'The desk’s scored calls and large caps, sized from the fund pot.', P.filter(r => r.sleeve === 'core' || !r.sleeve))
+      lanes: lane('cc-fund', 'Fund', 'The long-term ETF lane, stepped into over time. The lab below compares three ways of stepping in on the same history.', P.filter(r => r.sleeve === 'fund'), fundLab) +
+        lane('cc-shots', 'Shots', 'Names that could multiply, watchlist names among them. A plan steps in three times: at the buy line, at the add line, and the last only after a milestone passes.', P.filter(r => r.sleeve === 'shot'), hunt) +
+        lane('cc-core', 'Core list', 'The desk’s large-cap names and scored calls.', P.filter(r => r.sleeve === 'core' || !r.sleeve))
     };
   }
-
-  // "Hide holdings": one switch for screen sharing; remembered per browser.
-  let hideHold = false;
-  try { hideHold = localStorage.getItem('aie-hide-holdings') === '1'; } catch (e) { /* storage blocked */ }
-  function applyHold() { document.body.classList.toggle('hide-holdings', hideHold); }
 
   // A horizontal ladder: add zone, accumulate zone, hold band, stop-adding, trim, with today's price marked.
   // With `chartOpt` the bar becomes a real price chart (zoneChart) above the same legend.
   function ladder(t, lv, action, chartOpt) {
-    const watch = action && action !== 'accumulate' && action !== 'holding';
+    const watch = action && action !== 'accumulate' && action !== 'track';
     const q = (K.quotes || {})[t]; const price = q && q.price;
     const top = lv.stopAbove || lv.buyBelow;
     const trim = lv.trimAbove;
@@ -879,7 +873,7 @@
     const acc = m.accumulate.map(a => {
       const c = open[a.ticker];
       return `<article class="idea ${esc(a.action)}">
-        <div class="idea-head">${tick(a.ticker)}<h3>${esc(a.name)}</h3><span class="pill act-${esc(a.action)}">${esc(a.action)}</span><span class="conf">${esc(a.confidence)} confidence</span></div>
+        <div class="idea-head">${tick(a.ticker)}<h3>${esc(a.name)}</h3><span class="pill act-${esc(a.action)}">${esc(a.action === 'track' ? 'watchlist' : a.action)}</span><span class="conf">${esc(a.confidence)} confidence</span></div>
         <p class="thesis">${esc(a.thesis)}</p>
         <dl class="kv">
           <dt>Why it's cheap</dt><dd>${esc(a.whyCheap)}</dd>
@@ -937,7 +931,7 @@
       const hit = rows.filter(r => r.x >= 2 && r.a.action !== 'watch'), safe = rows.filter(r => r.x === 0 && r.a.action !== 'watch');
       const calls = hit.filter(r => r.a.action === 'accumulate').length, openCalls = rows.filter(r => r.a.action === 'accumulate').length;
       return `<section class="dsec" id="d-stress"><h2>Stress test</h2>
-        <p class="muted small">Pick a shock. Names are ordered by how directly it hits them (the desk's judgement, 0 to 3, not measured) and then by how close they already sit to their buy line. No return is forecast: it shows where the book is exposed and which named test would tell you first.</p>
+        <p class="muted small">Pick a shock. Names are ordered by how directly it hits them (the desk's judgement, 0 to 3, not measured) and then by how close they already sit to their buy line. No return is forecast: it shows where the desk's names are exposed and which named test would tell you first.</p>
         <div class="shocks" role="tablist">${SH.map(x => `<button role="tab" data-shock="${esc(x.id)}" aria-selected="${x.id === stressId}">${esc(x.label)}</button>`).join('')}</div>
         <p class="shock-text">${esc(sh.text)}</p>
         <p class="shock-sum"><b>${calls} of ${openCalls}</b> open call${calls === 1 ? ' is' : 's are'} directly exposed (2 or 3), and <b>${safe.length}</b> row${safe.length === 1 ? '' : 's'} on the list ${safe.length === 1 ? 'is' : 'are'} untouched.</p>
@@ -948,8 +942,7 @@
     const next = K.memos[Math.max(deskIdx - 1, 0)];
     const evs = (K.events || []).filter(e => e.date >= m.date && (deskIdx === 0 || e.date < next.date)).sort((x, y) => y.date.localeCompare(x.date));
     const VER = { confirms: 'Confirms the call', mixed: 'Mixed', breaks: 'Breaks the call' };
-    const heldNow = new Set(m.accumulate.filter(a => a.action === 'holding').map(a => a.ticker));
-    const events = evs.map(e => `<article class="event ${esc(e.verdict)}${heldNow.has(e.ticker) ? ' ev-holding' : ''}">
+    const events = evs.map(e => `<article class="event ${esc(e.verdict)}">
         <div class="idea-head">${tick(e.ticker)}<h3>${esc(e.event)}</h3><span class="pill ver-${esc(e.verdict)}">${VER[e.verdict]}</span><time>${fmtDate(e.date)}</time></div>
         <p class="thesis">${esc(e.headline)}</p>${paras(e.summary)}
         ${(e.numbers || []).length ? `<ul class="nums">${e.numbers.map(n => `<li>${esc(n.text)} ${link(n.source)}</li>`).join('')}</ul>` : ''}
@@ -958,14 +951,11 @@
         <div class="idea-foot">${(e.sources || []).map(u => link(u)).join(' ')}</div></article>`).join('');
 
     const alerts = deskIdx === 0 ? (K.alerts || []).slice(0, 6) : [];
-    // A change line mentions a holding if it names one (ticker or name) or says "holding".
-    const heldNames = m.accumulate.filter(a => a.action === 'holding').flatMap(a => [a.ticker, a.name.split(' (')[0]]);
-    const heldText = t => /holding/i.test(t) || heldNames.some(n => t.includes(n));
     const kinds = {}; (K.changes || []).forEach(c => { kinds[c.kind] = (kinds[c.kind] || 0) + 1; });
     const KIND = { open: 'opened', close: 'closed', new: 'new', drop: 'dropped', move: 'level moves', flip: 'flips', event: 'event updates' };
     const changes = deskIdx === 0 && (K.changes || []).length ? `<details class="dsec changed" id="d-changed"><summary><h2>What changed</h2><span class="chg-sum">${Object.keys(kinds).map(k => `<b class="k-${esc(k)}">${kinds[k]} ${KIND[k] || k}</b>`).join('')}${alerts.length ? `<b class="k-alert">${alerts.length} price alerts</b>` : ''}</span></summary>
-        <ul class="chg">${K.changes.map(c => `<li class="k-${esc(c.kind)}${heldText(c.text) ? ' h' : ''}">${esc(c.text)}</li>`).join('')}</ul>
-        ${alerts.length ? `<h4 class="sub">Price alerts</h4><ul class="chg">${alerts.map(a => `<li class="k-alert${heldNow.has(a.ticker) ? ' h' : ''}"><time>${esc(fmtMYT(a.at))}</time> ${esc(a.text)}</li>`).join('')}</ul>` : ''}
+        <ul class="chg">${K.changes.map(c => `<li class="k-${esc(c.kind)}">${esc(c.text)}</li>`).join('')}</ul>
+        ${alerts.length ? `<h4 class="sub">Price alerts</h4><ul class="chg">${alerts.map(a => `<li class="k-alert"><time>${esc(fmtMYT(a.at))}</time> ${esc(a.text)}</li>`).join('')}</ul>` : ''}
       </details>` : '';
 
     const mk = m.market;
@@ -1005,9 +995,9 @@
     if (sel) sel.addEventListener('change', () => { deskIdx = +sel.value; renderDesk(); window.scrollTo(0, 0); });
   }
 
-  // ---------- This week · Record · My book ----------
+  // ---------- This week · Record · Signals ----------
   // This week is the issue: one verdict, what changed, the calls, the record, where the squeeze is, what is next.
-  // It shows only the desk's own calls and watch names: holdings, the fund plan and every amount live in My book.
+  // It shows only the desk's own calls and watch names: the watchlist and the fund plan live in Signals. No money anywhere.
   const isCall = a => a.action === 'accumulate';
   const isWatch = a => a.action === 'watch' && a.sleeve !== 'fund';
   const isMine = (m, t) => m.accumulate.some(a => a.ticker === t && !isCall(a) && !isWatch(a));
@@ -1119,15 +1109,15 @@
     motion(el);
   }
 
-  function renderBook() {
-    const el = $('#book');
+  function renderSignals() {
+    const el = $('#signals');
     if (!K || !K.memos || !K.memos.length) { noDesk(el); return; }
     const cc = commandCentre(), m = K.memos[0];
     el.innerHTML = `<header class="pg-head"><p class="kicker">Private to you · prices ${esc(fmtMYT(K.pricesAsOf))}</p>
-        <h1>My book</h1>
-        <p class="dek">Your money, your three pots and every name you hold or plan, against its lines. Nothing here appears in This week or Record. "Hide holdings" clears it for screen sharing.</p></header>
-      <nav class="dnav" aria-label="My book sections">${[cc && ['cc-today', 'Today'], cc && ['cc-fund', 'Fund'], cc && ['cc-shots', 'Shots'], cc && ['cc-core', 'Core list'], cc && ['cc-trades', 'Quick trades'], ['d-cockpit', 'Every chart']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
-      ${cc ? `<div class="cc" id="d-command">${cc.bar}${cc.today}${cc.lanes}${cc.trades}</div>` : '<p class="muted">No portfolio summary yet (desk/money.py).</p>'}
+        <h1>Signals</h1>
+        <p class="dek">The tide, what needs a look, and every name the desk tracks against its lines. No money here: sizing, cash and positions live in your portfolio dashboard, which reads this desk's signals feed.</p></header>
+      <nav class="dnav" aria-label="Signals sections">${[cc && ['cc-today', 'Today'], cc && ['cc-fund', 'Fund'], cc && ['cc-shots', 'Shots'], cc && ['cc-core', 'Core list'], cc && ['cc-trades', 'Quick trades'], ['d-cockpit', 'Every chart']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
+      ${cc ? `<div class="cc" id="d-command">${cc.bar}${cc.today}${cc.lanes}${cc.trades}</div>` : '<p class="muted">No signals yet: run desk/build.py.</p>'}
       ${cockpit(m)}`;
     motion(el);
   }
@@ -1174,7 +1164,7 @@
 
   // ---------- public desk (desk-public.js, the whitelisted slice desk/public.py writes) ----------
   // The public site has no desk.js. It shows the weekly note and the record from window.DESK_PUBLIC:
-  // no holdings, amounts, zones or entry prices ever reach this file.
+  // no watchlist, plans, amounts, zones or entry prices ever reach this file.
   const P = (!K && window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length) ? DESK_PUBLIC : null;
   let pubIdx = 0;
   function pubStats() {
@@ -1698,7 +1688,7 @@
         ${m.picture.next.length ? `<ul class="dnext">${m.picture.next.map(p => `<li>${lead(p)}</li>`).join('')}</ul>` : ''}
       </div></section>
       ${closeD(m.pushback, '<a class="a-more" href="#workings">The full memo, folded, in Workings</a>')}
-      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source in the memo. Your holdings, pots and money live in My book and never appear on this page.</footer>
+      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source in the memo. The watchlist and its lines live in Signals; money lives only in your portfolio dashboard.</footer>
     </article>`;
     stageWire(); if (stageT) stagePick(stageT);
     arrive(el);
@@ -1766,7 +1756,7 @@
     const VER = { confirms: 'confirms', mixed: 'mixed', breaks: 'breaks' };
     const hasHist = (HIST[t] || []).length > 4;
     return `<section class="desk-block">
-      <div class="db-head"><h4>On the desk</h4>${a ? `<span class="pill act-${esc(a.action)}">${esc(a.action)}</span><span class="conf">${esc(a.confidence)} confidence · memo ${fmtDate(m.date)}</span>` : '<span class="conf">not on the latest list</span>'}</div>
+      <div class="db-head"><h4>On the desk</h4>${a ? `<span class="pill act-${esc(a.action)}">${esc(a.action === 'track' ? 'watchlist' : a.action)}</span><span class="conf">${esc(a.confidence)} confidence · memo ${fmtDate(m.date)}</span>` : '<span class="conf">not on the latest list</span>'}</div>
       ${a ? `<p class="thesis">${esc(a.thesis)}</p>` : ''}
       ${lv ? (hasHist ? ladder(t, lv, lv.action || (a && a.action), { w: 520, h: 200, days: 190, labels: true, call: open }) : ladder(t, lv, lv.action || (a && a.action))) : ''}
       ${taBlock(t, true)}
@@ -1826,9 +1816,9 @@
 
   // ---------- routing ----------
   // Desk views need desk.js (private). The public site has the guide plus, from desk-public.js,
-  // a public This week and Record; My book and Workings never appear there.
+  // a public This week and Record; Signals and Workings never appear there.
   const HAS_DESK = !!(K && K.memos && K.memos.length), HAS_PUB = !!P;
-  const DESK_VIEWS = ['week', 'record', 'book', 'workings'], GUIDE_VIEWS = ['map', 'narratives', 'timeline'];
+  const DESK_VIEWS = ['week', 'record', 'signals', 'workings'], GUIDE_VIEWS = ['map', 'narratives', 'timeline'];
   const PUB_VIEWS = ['week', 'record'];
   const canShow = v => !DESK_VIEWS.includes(v) || HAS_DESK || (HAS_PUB && PUB_VIEWS.includes(v));
   const HOME = HAS_DESK || HAS_PUB ? 'week' : 'map';
@@ -1850,7 +1840,7 @@
     const q = $('#q').value.trim();
     if (view === 'week') HAS_DESK ? renderWeekD() : renderPubWeekD();
     else if (view === 'record') HAS_DESK ? renderRecord() : renderPubRecord();
-    else if (view === 'book') renderBook();
+    else if (view === 'signals') renderSignals();
     else if (view === 'workings') renderDesk();
     else if (view === 'map') renderMap(q);
     else if (view === 'narratives') renderNarratives(pendingNarr);
@@ -1867,6 +1857,7 @@
     if (h.startsWith('timeline')) { tlNarr = h.includes('/') ? decodeURIComponent(h.split('/')[1]) : ''; showView('timeline'); return; }
     if (h === 'narratives') { showView('narratives'); return; }
     if (h === 'map') { showView('map'); return; }
+    if (h === 'book') { history.replaceState(null, '', '#signals'); showView('signals'); return; }   // My book became Signals on 5 Dec 2026
     if (DESK_VIEWS.includes(h)) { showView(h); return; }
     showView(HOME);   // '', '#desk' (old links) and anything unknown
   }
@@ -1889,7 +1880,6 @@
     if (dm) { deskIdx = +dm.dataset.memo; if (view === 'record') location.hash = 'workings'; else render(); window.scrollTo(0, 0); return; }
     const shk = e.target.closest('[data-shock]');
     if (shk) { stressId = shk.dataset.shock; const y = window.scrollY; renderDesk(); $('#d-stress').classList.add('open'); window.scrollTo(0, y); return; }
-    if (e.target.closest('[data-hold]')) { hideHold = !hideHold; try { localStorage.setItem('aie-hide-holdings', hideHold ? '1' : '0'); } catch (err) { /* not remembered */ } applyHold(); render(); return; }
     const lb = e.target.closest('[data-lens]');
     if (lb) { lens = lb.dataset.lens; try { localStorage.setItem('aie-lens', lens); } catch (err) { /* not remembered */ } render(); return; }
     const cell = e.target.closest('.cell[data-layer], .fnode[data-layer], button[data-layer]');
@@ -1942,7 +1932,7 @@
 
   // ---------- the shell: rail (pages, issue index, the chain), command bar, keys, progress ----------
   function issueTickers() {
-    if (HAS_DESK) { const m = K.memos[0]; return m.accumulate.filter(a => a.action !== 'holding').map(a => a.ticker); }
+    if (HAS_DESK) { const m = K.memos[0]; return m.accumulate.filter(a => a.action !== 'track').map(a => a.ticker); }
     if (HAS_PUB) return P.issues[0].board.map(b => b.ticker);
     return [];
   }
@@ -1980,7 +1970,7 @@
   function cmdIndex() {
     if (cmdItems) return cmdItems;
     const it = [];
-    [['week', 'This week'], ['record', 'The record'], ['book', 'My book'], ['workings', 'Workings'], ['map', 'Guide: the map'], ['narratives', 'Guide: storylines'], ['timeline', 'Guide: timeline']]
+    [['week', 'This week'], ['record', 'The record'], ['signals', 'Signals'], ['workings', 'Workings'], ['map', 'Guide: the map'], ['narratives', 'Guide: storylines'], ['timeline', 'Guide: timeline']]
       .filter(([v]) => canShow(v)).forEach(([v, l]) => it.push({ label: l, kind: 'Page', key: l.toLowerCase(), go: () => { location.hash = v; } }));
     if (HAS_PUB) P.issues.forEach((x, i) => it.push({ label: `Weekly note, ${fmtDate(x.date)}`, sub: x.headline || '', kind: 'Issue', key: ('note issue week ' + x.date + ' ' + fmtDate(x.date) + ' ' + (x.headline || '')).toLowerCase(), go: () => { pubIdx = i; if (view === 'week') { render(); railToc(); window.scrollTo(0, 0); } else location.hash = 'week'; } }));
     D.companies.forEach(c => it.push({ label: c.listed === false ? c.name : `${c.ticker} · ${c.name}`, sub: (byLayer[c.layer] || {}).name, kind: 'Company', key: (c.ticker + ' ' + c.name).toLowerCase(), tk: c.ticker.toLowerCase(), nm: c.name.toLowerCase(), go: () => { location.hash = 'c/' + encodeURIComponent(c.ticker); } }));
@@ -2020,7 +2010,7 @@
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmd').hidden ? cmdOpen() : cmdClose(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || !$('#cmd').hidden) return;
-    const tab = { 1: 'week', 2: 'record', 3: 'book', 4: 'workings', 5: 'map' }[e.key];
+    const tab = { 1: 'week', 2: 'record', 3: 'signals', 4: 'workings', 5: 'map' }[e.key];
     if (tab && canShow(tab)) { location.hash = tab; }
   }, true);
   // the rail's chain, the issue index jumps, the reading mode, the week strip
@@ -2077,7 +2067,7 @@
     setThemeLabel();
   });
   // phones: the large title gives way to a compact one in the top bar once it scrolls away
-  const TITLE = { week: 'This week', record: 'Record', book: 'My book', workings: 'Workings', map: 'The chain', narratives: 'Storylines', timeline: 'Timeline' };
+  const TITLE = { week: 'This week', record: 'Record', signals: 'Signals', workings: 'Workings', map: 'The chain', narratives: 'Storylines', timeline: 'Timeline' };
   const onScrolled = () => document.body.classList.toggle('scrolled', scrollY > 64);
   window.addEventListener('scroll', onScrolled, { passive: true });
   // phones: the company sheet slides down to close
@@ -2089,6 +2079,5 @@
   })();
   setThemeLabel();
   railChain();
-  applyHold();
   route();
 })();

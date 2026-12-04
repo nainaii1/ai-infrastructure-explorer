@@ -20,6 +20,8 @@ PRICES_DIR = STORE / "prices"    # one snapshot per memo run, frozen once writte
 LATEST_PRICES = STORE / "prices_latest.json"   # newest prices; the collector refreshes it every run
 STATE_FILE = STORE / "state.json"
 ENV_FILE = DESK / ".env"
+WATCHLIST = STORE / "watchlist.json"   # private: tickers the desk tracks closely, nothing else
+SIGNALS = STORE / "signals.json"       # private: the one-way feed the portfolio dashboard reads
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/140.0 Safari/537.36")
@@ -45,6 +47,12 @@ def save_json(path, data):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def watchlist():
+    """The private watchlist: a plain list of tickers (no quantities, no cost,
+    no ownership). Replaced holdings.json on 5 Dec 2026."""
+    return [t for t in load_json(WATCHLIST, {}).get("tickers", []) if t]
 
 
 def load_env():

@@ -19,25 +19,33 @@ a terminal.
 
 The operator's objective: **find and time a few AI-infrastructure names that
 can multiply, without a bad run eating the money he lives on.** He is the PM;
-the desk briefs, sizes and times; he places the trades. Every memo serves three
-lanes on the page's command centre:
+the desk briefs and times; sizing, cash and positions live only in his separate
+portfolio dashboard, and he places the trades. Every memo serves three lanes on
+the Signals page:
 
 - **Fund**: the long-term ETF sleeve (SMH, QQQ), bought in steps.
-- **Shots**: inflection names that could multiply. His holdings sit here.
-- **Core list**: the scored large-cap calls against SMH.
+- **Shots**: inflection names that could multiply. Most watchlist names sit here.
+- **Core list**: large-cap calls. Since 5 Dec 2026 a core row opens a new
+  scorecard call against SMH only when it carries `"scorecard": true`, and only
+  when the operator asks for one. Calls already open stay open until the row
+  leaves `accumulate`.
 
-`python3 desk/build.py` computes the rest from his own settings in the private
-`desk/store/book.json` (reserve, pots, risk per quick trade): deployable money, the tide, freezes, room to add per name, the setup
-lab and order sheet. Read `desk/store/decision.txt` after the build: it is the
-decision sheet in plain text and opens the Telegram summary. Never write an
-amount from it, or any holding, into a tracked file.
+`python3 desk/build.py` computes the rest: the tide, freezes, each name's state
+against its lines, the setup lab and order sheet, and the one-way feed
+`desk/store/signals.json` that the portfolio dashboard reads. The desk holds no
+money (since 5 Dec 2026): never write a balance, pot, position size, share count
+or cost into the memo, the Telegram note or any desk file. Read
+`desk/store/decision.txt` after the build: it is the decision sheet in plain
+text and opens the Telegram summary. Never write a watchlist ticker or a level
+from it into a tracked file.
 
 ### Rules from the 14 Nov 2026 memo on (`build.py` enforces them)
 
-- **`sleeve`** on every accumulate, holding and watch row: `fund`, `shot` or
+- **`sleeve`** on every accumulate, track and watch row: `fund`, `shot` or
   `core`. A shot is a name whose case rests on an inflection not yet in the
-  numbers. Holdings get the same full row as scored calls.
-- **`levels.breakBelow`** on every accumulate and holding row: half a typical
+  numbers. Watchlist names (action `track`) get the same full row as scored
+  calls.
+- **`levels.breakBelow`** on every accumulate and track row: half a typical
   day's range under the floor the buy line rests on (`support.py` prints it).
   A daily close below it **freezes buying** on that name. The buy line is the
   floor plus the larger of 3% or half a typical day's range.
@@ -56,10 +64,10 @@ amount from it, or any holding, into a tracked file.
   said plainly in the thesis. `valuation` is still required: for a
   pre-earnings name say what it is valued on.
 - **Optional levels**, all judged on the daily close: `buyAbove` (a
-  buy-on-strength trigger), and for a holding he has
+  buy-on-strength trigger), and for a watchlist name he has
   chosen to cap, his two exit steps `exit1`, `exit2` and `buyBack`. Never add
-  exits he has not chosen; list holdings whose mode is undecided in `flags`
-  as one question.
+  exits he has not chosen; list watchlist names whose mode is undecided in
+  `flags` as one question.
 - **`voices`** (required): what each seat is DOING, not only saying.
   `[{"handle": "ren_stocks", "doing": "long|adding|hedged|trimming|raising
   cash|short|mixed|quiet", "note": "one sentence", "change": {"date":
@@ -67,7 +75,7 @@ amount from it, or any holding, into a tracked file.
   referral code, a disclosed position", "url": "https://x.com/..."}]`.
   `change` and `conflict` only when true. A seat selling something is a
   conflict: say so.
-- **`hunt`** (optional, at most five): names he does not own that could become
+- **`hunt`** (optional, at most five): names not on the watchlist that could become
   shots. `[{"ticker", "name", "why", "trigger": "what makes it a shot row",
   "checks": {"constraint", "size", "inflection", "funding", "analyst",
   "missed"}, "sources": []}]`. `size` uses the sheet's market cap; `funding`
@@ -78,8 +86,8 @@ amount from it, or any holding, into a tracked file.
 - **Quick trades.** The setup lab decides what is tradable; on 11 Nov 2026
   nothing was (no setup beat buying on any day once entries were realistic).
   Never present a level as a quick trade the lab has not passed.
-- **Reading.** `reading.md` now opens with "On your names first". Read that
-  block first, then the roster. Roles are in `desk/analysts.json`.
+- **Reading.** `reading.md` opens with "On your names first": posts that name
+  a watchlist, plan or hunt-list ticker. Read that block first, then the roster. Roles are in `desk/analysts.json`.
 - **Roster health** (first memo of each month): read `rosterHealth` in
   `desk/store/brain.json` and suggest one add or drop in `flags`, with the
   numbers. The operator decides.
@@ -148,7 +156,7 @@ Valid JSON, this shape (`desk/build.py` validates it):
   "verdict": "Optional (from 28 Nov 2026), under 120 characters: the issue's opening line on This week, two short sentences, the call then the reason (the second is set bold). No figure that is not elsewhere in the memo. Leave it out and the page builds one from the tide and the calls' states.",
   "picture": { "now": ["para", "para"], "next": ["para", "para"] },
   "accumulate": [{
-    "ticker": "MU", "name": "Micron", "action": "accumulate|watch|trim|avoid",
+    "ticker": "MU", "name": "Micron", "action": "accumulate|watch|trim|avoid|track",
     "confidence": "low|medium|high",
     "thesis": "Two sentences on why it wins and why now.",
     "whyCheap": "What the market is missing or mispricing.",
@@ -223,7 +231,7 @@ Valid JSON, this shape (`desk/build.py` validates it):
   `STRETCHED` (more than 8% up in five sessions), the nearest floor below is an
   old one the stock just reclaimed: keep the last memo's lines and say "hold
   zone, no chasing" in the zone text.
-- **Trim level (since 28 Oct 2026).** Every `accumulate` and `holding` row
+- **Trim level (since 28 Oct 2026).** Every `accumulate` and `track` row
   carries `levels.trimAbove`: the lower of (a) the consensus price target on
   the same valuation page and (b) the forward multiple 25% above the
   stop-adding multiple (8x → 10x). Where the stop-adding line is a chart level,
@@ -237,11 +245,14 @@ Valid JSON, this shape (`desk/build.py` validates it):
   rows too when one data point decides the call. Never set a test a company
   will not disclose (for example a customer's share) unless a named tracker
   publishes it. The event update judges the result against this test.
-- **Holdings.** `desk/store/holdings.json` (private) lists names the operator
-  already holds. Each gets an accumulate-list row with action `holding`:
-  support-based levels and alerts, a short thesis and invalidation, no
-  scorecard call, and no four-test requirement. Never name holdings in
-  `data.js`, commit messages or anything public.
+- **Watchlist (since 5 Dec 2026; it replaced holdings.json).**
+  `desk/store/watchlist.json` (private) lists the tickers the desk tracks
+  closely: tickers only, no quantities, cost or ownership. Each gets an
+  accumulate-list row with action `track` (older memos say `holding`; the
+  build reads both): support-based levels and alerts, a short thesis and
+  invalidation, no scorecard call, and no four-test requirement. Write
+  "watchlist" or "tracked names", never "your holdings". Never name watchlist
+  tickers in `data.js`, commit messages or anything public.
 - **Events since the last memo.** Read `desk/memos/events/`. An event marked
   `breaks` means that call should close this week unless you explain why not.
 - **Cloud reports (since 1 Nov 2026).** Run `git -C ~/Documents/Claude/ai-desk-private-backup fetch -q origin`
@@ -281,10 +292,12 @@ Valid JSON, this shape (`desk/build.py` validates it):
   lines from `support.py` (five-session move against SMH, distance from the
   50-day). No flow data feed exists in the desk; every item needs a source,
   and the sheet-based stretch lines cite the sheet.
-- **Sceptic seats.** @FundaAI and @insane_analyst joined the roster on 28 Oct
-  2026, and @labubu_trader (a bearish semis trader, short SOXX, macro-led, short
-  trade calls rather than research) on 5 Nov 2026, to argue the other side. Read their posts first when writing the
-  pushback, and put their views on the board like anyone else's.
+- **Sceptic and macro seats.** The roster is 11 analysts (`desk/analysts.json`).
+  Two sceptic seats argue the other side: @FundaAI (joined 28 Oct 2026) and
+  @labubu_trader (5 Nov 2026; a bearish semis trader, short SOXX, macro-led,
+  short trade calls rather than research). Two macro seats, @GavinSBaker and
+  @citrini, set the wider frame. Read the sceptics first when writing the
+  pushback, and put every seat's views on the board like anyone else's.
 - **Pushback.** Most of the roster leans bull. Write the other side
   so it could be believed: valuation, capex digestion, double-ordering,
   supply catching up.
@@ -307,18 +320,22 @@ Then `python3 docs/check.py` must show 0 errors. A quiet week may add none; say 
 
 **The public page.** `build.py` also writes `docs/desk-public.js`, the public slice
 of the issue (`desk/public.py`): headline, picture, board, voices, market,
-pushback, dates and the record as % returns. Names you hold or plan, zones,
+pushback, dates and the record as % returns. Watchlist and plan names, zones,
 levels, entry prices and money never go in. A sentence that mentions a zone,
-a break line, a freeze, the pots or "your holding" is cut out and printed as
+a break line, a freeze, the watchlist or "your holding" is cut out and printed as
 `WARNING: left off the public page`. Read those lines: if a cut leaves the
 public headline or picture thin, write those parts so the market reading
 stands on its own and keep the desk's own rules in `flags` and the calls.
 
+The build must also print `signals.json written` or `signals.json unchanged`:
+that file is the one-way feed his portfolio dashboard reads (contract in
+`AGENTS.md`). The desk never opens his portfolio.
+
 After the build, read `desk/store/decision.txt` and run `python3 desk/sync_theses.py`
-(a dry run: it prints which of his dashboard's level numbers differ from the
-desk's). In a session with the operator, show him the list and run it with
-`--write` only on his yes; in a scheduled run, put the list in the Telegram
-note and do not write.
+(a dry run: it reads `signals.json` and prints which of his dashboard's level
+numbers differ from the desk's). In a session with the operator, show him the
+list and run it with `--write` only on his yes; in a scheduled run, put the
+list in the Telegram note and do not write.
 
 Open `docs/index.html#week` in the browser pane and confirm the issue renders (then `#workings` for the full memo). Use
 the `explorer` preview server (`.claude/launch.json`, port 8791, serves `docs/`): the pane
@@ -364,20 +381,25 @@ python3 desk/send.py desk/memos/<today>-telegram.txt
 python3 desk/snapshot.py      # writes desk/store/snapshot/desk.html (private, gitignored)
 ```
 
-Then publish that file with the Artifact tool to the SAME private artifact,
-passing as `url` the link in `desk/store/snapshot/artifact-url.txt` (first read it
-with `action: "read"` if this session has not), no `icon`, and
-`label: "Memo <date>"`. Never publish it anywhere else or make it public: it
-holds holdings and levels. If the Artifact tool is not available in this run,
-say so at the top of the Telegram note and carry on. Add the link to the
-Telegram summary's last line ("Phone: <url>").
+It prints its size (about 430 KB since 5 Dec 2026; a WARNING if over
+500 KB). Then publish that file to the SAME private artifact, the link in
+`desk/store/snapshot/artifact-url.txt`. With the artifacts tools that send a
+file from disk: `get_artifact` with that link for its slug and live version,
+`list_files` for the page's path, then `publish_files` with that slug,
+`base_version`, the file as that path (normally `index.html`), and
+`label: "Memo <date>"`. The bytes go straight from disk, so there is no need
+to read the live page first. With an older Artifact tool, pass the link as
+`url`, no `icon`, and the same label. Never publish it anywhere else or make
+it public: it holds the watchlist and levels. If no artifact tool is
+available in this run, say so at the top of the Telegram note and carry on.
+Add the link to the Telegram summary's last line ("Phone: <url>").
 
 ## 6. Commit and push (public files only)
 
 Commit only `docs/data.js` and `docs/desk-public.js`, as `weekly: memo <date> public
 note and guide`, and push to `main` (GitHub Pages updates in a minute or two).
 Before committing, check `git diff --stat` lists nothing else, and grep both
-files for RM amounts, "zone" and the tickers in `desk/store/holdings.json`:
+files for RM amounts, "zone" and the tickers in `desk/store/watchlist.json`:
 none may appear. Everything else (memo, store, `docs/desk.js`) is gitignored and
 stays on this Mac.
 

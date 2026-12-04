@@ -14,7 +14,7 @@ the choice is remembered), with a chip logo and a little purple for the desk's o
 A menu bar runs across the top on a computer; on a phone there is a tab bar at the bottom.
 Search with ⌘K or `/`. Company pages slide up as sheets. With the private `desk.js` present
 it has five pages. The public site has three: a public This week and Record (from
-`desk-public.js`: no holdings, amounts or price levels) and the Guide.
+`desk-public.js`: no watchlist, amounts or price levels) and the Guide.
 
 - **This week.** A shared canvas. The analysts appear as named cursors, coloured by what
   they did this week (long, raising cash, mixed, quiet; sceptic seats outlined), gathered
@@ -24,12 +24,13 @@ it has five pages. The public site has three: a public This week and Record (fro
   zone and break line, and the analysts' cursors sitting on the day and price they took a
   side (point at one: what they said and how it has gone since). Then what changed, the
   record as two ranked lists (each call, and whose stances have worked), the next two weeks
-  as a calendar, and the case against. It never shows holdings, pots or amounts.
+  as a calendar, and the case against. It never shows money of any kind.
 - **Record.** Every call against SMH: three headline numbers, each call's line
   against the index, the full scorecard (split-adjusted) and the zone history.
-- **My book.** Private: the tide, money and pots, today's actions, the fund,
-  shots and core lanes with room to add, quick trades, and every name's chart.
-  "Hide holdings" clears positions and amounts for screen sharing.
+- **Signals.** Private: the tide, what needs a look today, the fund, shots and
+  core lanes with each name's state against its lines (watchlist names are
+  tagged), quick trades, and every name's chart. No money: since 5 Dec 2026
+  sizing, cash and positions live only in your separate portfolio dashboard.
 - **Workings.** The full memo, folded: changes, event updates, the picture,
   every name's case, the analyst board, voices, analyst records, the stress
   test, the level lab, the market wrap, the pushback and the flags.
@@ -104,52 +105,59 @@ without a reason to be on the map.
 
 **What it is for (11 Nov 2026):** finding and timing a few AI-infrastructure
 names that can multiply, without a bad run eating the money you live on. The
-**My book** tab (the command centre until 25 Nov 2026) holds:
+desk briefs and times; how much to buy is decided in your separate portfolio
+dashboard. The **Signals** tab (it replaced My book on 5 Dec 2026) holds:
 
-- **Top bar.** The tide (is the market helping or hurting), your deployable
-  money after the reserve you chose, what each of your three pots has left
-  (fund, shots, quick trades), and the next event.
-- **Today.** Only what needs you: a name in its buy zone with room to add, a
-  name frozen because it closed below its break line, results in the next two
-  days.
+- **Top bar.** The tide (is the market helping or hurting), how many names are
+  frozen, in a buy zone or at an exit step, and the next event.
+- **Today.** Only what needs a look: a name in its buy zone, a name frozen
+  because it closed below its break line, results in the next two days, and
+  the last week's price alerts.
 - **Fund, Shots, Core list.** One card per name: its state, a small chart
-  against its lines, how much room you have to add in ringgit and shares, what
-  you hold and what it needs to get back to cost, and its next milestone.
+  against its lines, a "watchlist" tag on the names you track closely, exit
+  steps on capped names, and its next milestone.
 - **Quick trades.** A lab that tests six setups on four years of prices with
   entries you could really get, against simply buying on any day. A setup is
-  marked tradable only if it passes. Below it: where a limit order would rest,
-  sized so a stop-out costs what you set, and a paper record of every fill.
+  marked tradable only if it passes. Below it: where a limit order would rest
+  and a paper record of every fill (no sizes).
 - **Voices** (in Workings). What each analyst is doing (not only saying),
   changes of behaviour, conflicts of interest, a hedge-chatter gauge and
   roster health.
 
 The weekly memo and its records sit in Workings, folded: tap a heading to open
-one. "Hide holdings" hides your positions and every amount.
+one.
 
 A daily close below a name's **break line freezes buying** on it, and the memo
-cannot move a frozen name's lines down without a new sourced fact. A holding
-you set to **capped** (since 2 Dec 2026) also gets two exit lines from its
-chart floors: a daily close below step 1 says sell half, below step 2 sell the
-rest, and Telegram warns you on that close. Amounts come
-from your own portfolio file, which the desk only reads; the rules (reserve,
-pots, risk per trade) are yours and live in a private file.
+cannot move a frozen name's lines down without a new sourced fact. A
+watchlist name you set to **capped** (since 2 Dec 2026) also gets two exit
+lines from its chart floors: a daily close below step 1 says sell half, below
+step 2 sell the rest, and Telegram warns you on that close.
 
-The desk tabs carry a private weekly memo built from ten X analysts
-(`desk/analysts.json`), three of them sceptic seats that argue the other side. A small collector (`desk/collect.py`) runs twice a day (10:00 and 23:00 MYT),
+**The one-way feed (since 5 Dec 2026).** The desk never opens your portfolio.
+Each build writes a private file, `desk/store/signals.json`: the tide, every
+name's lines and state, its thesis, what would break it, and its next event.
+Your portfolio dashboard reads that file to do the sizing. Nothing flows back.
+`desk/sync_theses.py` shows which level numbers in the dashboard differ from
+the desk's, and changes them only when you say yes.
+
+The desk tabs carry a private weekly memo built from 11 X analysts
+(`desk/analysts.json`): two sceptic seats that argue the other side and two
+macro seats that set the wider frame. A small collector (`desk/collect.py`) runs twice a day (10:00 and 23:00 MYT),
 reads their public timelines and anything forwarded to the Telegram bot, and
 saves the posts. Once a week Claude reads them, checks the claims that matter,
 and writes the memo: the supply-chain picture, an accumulate list with
 valuation, zone and what would kill each idea, the analyst bull/bear board,
-and a market wrap. The list holds at most five accumulate names. Every
-accumulate call goes on a scorecard marked against SMH, and calls cannot be
-edited after the fact.
+and a market wrap. The list holds at most five accumulate names. Fund and
+shot calls go on a scorecard marked against SMH, and calls cannot be edited
+after the fact. Since 5 Dec 2026 a large-cap core call goes on it only when
+you ask for one; the calls already open stay.
 
 Between memos the desk keeps working:
 
 - **Price alerts.** Each accumulate name has numeric levels (buy below, add
   below, stop adding above). Since 18 Oct 2026 they sit at chart support (a
   year of daily lows from the sheet's `price_history` tab), checked against
-  valuation. Names you already hold get levels and alerts too, but never a
+  valuation. Watchlist names get levels and alerts too, but never a
   scorecard call. The collector checks your price sheet every run and sends a
   Telegram alert when a name moves into a different zone. The page draws
   each zone as a ladder with today's price on it. Since 28 Oct 2026 there is
@@ -168,7 +176,7 @@ Between memos the desk keeps working:
 - **What changed.** The top of each memo lists calls opened or closed, zone
   changes, stance flips and events.
 - **Slides on request.** Claude can turn the latest memo into a short private
-  slide deck for management (holdings left out).
+  slide deck for management (watchlist left out).
 
 Everything the desk collects or writes stays on this Mac (it is gitignored),
 because this repo is public and some forwarded posts are subscriber-only. The

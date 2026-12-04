@@ -30,7 +30,7 @@ would change the view, and never tell him to buy or sell.
   - PRIVATE `ai-desk-private`: the desk's data, copied nightly from the Mac at
     about 23:30 MYT. `memos/` holds the weekly memos (YYYY-MM-DD.json) and the
     event updates (`memos/events/`). `store/` holds posts, price snapshots,
-    levels, the scorecard, stances and holdings.
+    levels, the scorecard, stances and the watchlist (no money since 5 Dec 2026).
 - **Write only one thing:** your report, on the private repo's branch
   `claude/desk-reports`. Never commit to `main`: the Mac's backup pushes
   `main` without pulling and would break.
@@ -42,7 +42,7 @@ would change the view, and never tell him to buy or sell.
   (`desk/prices.py`). If you cannot find something, write "not available" and
   why. Never estimate.
 - **Paraphrase subscriber posts.** Posts that came in via Telegram are
-  subscriber posts: never quote them at length. Holdings may be named,
+  subscriber posts: never quote them at length. Watchlist names may be named,
   because the report stays private.
 - **Cloud limits seen so far.** Binance, Bybit are blocked (HTTP 451); OKX
   works. Attaching the public repo can be refused: clone it read-only. Runs

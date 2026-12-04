@@ -178,28 +178,15 @@ def lab(data, tide_state):
             "rules": {"stop": STOP_ATR, "target": TARGET_ATR, "maxDays": MAX_DAYS, "minTrades": MIN_TRADES}}
 
 
-def _size(level, a, ccy, fx, risk, free):
-    """Shares so that a stop-out costs `risk` RM, capped by what the pot has free."""
-    if not (risk and ccy and fx.get(ccy)):
-        return {}
-    per_share = STOP_ATR * a * fx[ccy]
-    shares = int(risk // per_share)
-    if free is not None and shares * level * fx[ccy] > free:
-        shares = int(free // (level * fx[ccy]))
-    return {"risk": risk, "shares": shares, "sizeMYR": round(shares * level * fx[ccy]), "lossAtStop": round(shares * per_share)}
-
-
 def _plus(iso, days):
     return (datetime.strptime(iso, "%Y-%m-%d").date() + timedelta(days=days)).isoformat()
 
 
-def order_sheet(data, lab_rows, quotes, money, cap, names, calendar, frozen):
+def order_sheet(data, lab_rows, quotes, names, calendar, frozen):
     """What could be acted on now: limit orders that could rest at the nearest
-    confirmed floors, and next-open signals from the latest bar."""
+    confirmed floors, and next-open signals from the latest bar. Prices only:
+    position size belongs to the portfolio dashboard (since 5 Dec 2026)."""
     by = {r["setup"]: r for r in lab_rows}
-    fx = (money or {}).get("fx", {})
-    risk = (cap or {}).get("riskPerTrade")
-    free = ((cap or {}).get("pots") or {}).get("trades", {}).get("free")
     today = date.today().isoformat()
     out = []
     for key, bars in data.items():
@@ -220,7 +207,6 @@ def order_sheet(data, lab_rows, quotes, money, cap, names, calendar, frozen):
             s = dict(base, setup=setup, label=LABELS[setup], how=HOW[setup], entry=round(level, 2), stop=round(level - STOP_ATR * a, 2),
                      target=round(level + TARGET_ATR * a, 2), tradable=by[setup]["tradable"], thin=by[setup].get("thin"),
                      n=rec["n"], winRate=rec.get("winRate"), avgR=rec.get("avgR"), edge=rec.get("edge"))
-            s.update(_size(level, a, ccy, fx, risk, free))
             s.update(extra)
             out.append(s)
 
@@ -309,9 +295,9 @@ def fund_lab(data, tickers=("SMH", "QQQ")):
     return out
 
 
-def build(data, quotes, money, cap, names, calendar, tide_state, frozen):
+def build(data, quotes, names, calendar, tide_state, frozen):
     L = lab(data, tide_state)
-    out = {"lab": L, "orders": order_sheet(data, L["rows"], quotes, money, cap, names, calendar, frozen),
+    out = {"lab": L, "orders": order_sheet(data, L["rows"], quotes, names, calendar, frozen),
            "record": journal(data, L["rows"]), "fund": fund_lab(data)}
     save_json(OUT, out)
     return out
@@ -322,7 +308,7 @@ def main():
     smh = [b[3] for b in data.get("SMH") or []]
     state = tide_at(smh, len(smh) - 1) or "turning"
     quotes = load_json(STORE / "prices_latest.json", {}).get("prices", {})
-    res = build(data, quotes, load_json(STORE / "money.json", None), None, {}, [], state, {})
+    res = build(data, quotes, {}, [], state, {})
     print("Setup lab: {} names, stop {} ATR, target {} ATR, {} sessions max. Tide today: {}".format(
         len(res["lab"]["pool"]), STOP_ATR, TARGET_ATR, MAX_DAYS, state))
     print("  {:32} {:20} {:>6} {:>5} {:>7} {:>6}   avg R by tide in / turning / out · name above / below its 200-day".format(

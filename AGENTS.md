@@ -30,11 +30,12 @@ are relative to the project root.
 ## The objective (set 11 Nov 2026)
 
 Find and time a few AI-infrastructure names that can multiply, without a bad
-run eating the money Mike lives on. Mike is the PM: the desk briefs, sizes and
-times; Mike places the trades. It works in three lanes: a long-term ETF
-**fund**, **shots** (inflection names, where the holdings sit) and the scored
-**core list**. Judge every change by whether it helps decide what to buy, how
-much, and when to stop.
+run eating the money Mike lives on. Mike is the PM: the desk briefs and times;
+sizing, cash and positions live only in his separate portfolio dashboard (since
+5 Dec 2026), and Mike places the trades. It works in three lanes: a long-term
+ETF **fund**, **shots** (inflection names, where most watchlist names sit) and
+the **core list**. Judge every change by whether it helps decide what to buy,
+when, and when to stop.
 
 ## What this is
 
@@ -42,8 +43,9 @@ One web page with two parts.
 
 - **The guide** (`docs/`): a static, offline-first field guide to the AI
   hardware supply chain. `docs/data.js` is the curated product.
-- **The desk** (`desk/`): follows ten X analysts (three of them sceptic
-  seats), collects their posts twice a day (10:00 and 23:00 MYT), and turns
+- **The desk** (`desk/`): follows 11 X analysts (two sceptic seats,
+  @FundaAI and @labubu_trader, and two macro seats, @GavinSBaker and
+  @citrini; the roster is `desk/analysts.json`), collects their posts twice a day (10:00 and 23:00 MYT), and turns
   them into a weekly memo: the supply-chain picture now and next, an
   accumulate list, the analyst bull/bear board, and a market wrap.
 
@@ -51,8 +53,9 @@ The page follows design D (1 Dec 2026), built from the house style's Nate Parrot
 study: warm paper and ink (Night mode keeps the same character), Newsreader heads,
 DM Sans and DM Mono, all built into `style.css`. Purple is the desk's own colour
 (its chip logo, its cursor, the live price, the product drawings); blue only marks
-selection; green and red only data. Five pages: **This week**, **Record**, **My book**
-(private money and lanes), **Workings** (the full memo, folded) and **Guide** (The chain,
+selection; green and red only data. Five pages: **This week**, **Record**, **Signals**
+(private: the tide, what needs a look, the watchlist and every tracked name
+against its lines, in lanes; no money), **Workings** (the full memo, folded) and **Guide** (The chain,
 Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 layers drawn as
 the real thing it makes or runs on). A menu bar runs across the top on a computer; a tab bar sits at
 the bottom on a phone. Search with ⌘K or `/`.
@@ -76,7 +79,7 @@ charts included, because `docs/desk.js` sits on this Mac. Double-clicking
 `docs/index.html` in Chrome or Safari works too. A preview pane that shows a
 `file://` page as a still picture runs no scripts, so it looks empty or loses
 its charts; use the server. The public site has no `desk.js`, so it shows no
-charts, calls or My book by design.
+charts, calls or Signals by design.
 
 The old v1 system (scoring, tiers, expert seats, claims ledger, vault, price
 plumbing) is archived at git tag `v1-archive` and is not to be revived.
@@ -130,13 +133,18 @@ desk/              the automation: plain Python, standard library only
    frequency, no expert seats, no claims ledger, no extra pages.
 6. **The repo is public (GitHub Pages).** Everything the desk collects or
    writes is gitignored: `desk/store/`, `desk/memos/`, `docs/desk.js`,
-   `desk/.env`. The store also holds money (`book.json`, `money.json`,
-   `brain.json`, `decision.txt`): no amount, holding or level from them goes
-   into a tracked file, a commit message or anything public. Mike's
-   `portfolio.json` (another project) is read-only, always. Never commit or
+   `desk/.env`. The store holds the private watchlist (`watchlist.json`),
+   plans and levels: no watchlist ticker or level from it goes into a tracked
+   file, a commit message or anything public. Since 5 Dec 2026 the desk holds
+   no money at all: no balance, pot, position size, share count or cost
+   anywhere in it (`build.py` refuses to write `signals.json` if one appears).
+   **The desk never reads or writes Mike's `portfolio.json`** (another
+   project). The only bridge to his portfolio dashboard is the one-way
+   `desk/store/signals.json` (below), plus `desk/sync_theses.py` for level
+   numbers, dry run unless Mike says yes. Never commit or
    quote subscriber (paid) posts; `data.js` cites free sources only.
    **One exception, since 27 Nov 2026:** `docs/desk-public.js` is tracked and
-   published. `desk/public.py` builds it from a whitelist (no holdings, plans,
+   published. `desk/public.py` builds it from a whitelist (no watchlist, plans,
    amounts, zones, break lines or entry prices; calls as % returns only) and
    cuts any sentence that looks private. Widen that whitelist only when Mike
    says so.
@@ -145,15 +153,21 @@ desk/              the automation: plain Python, standard library only
    to.
 8. **Before committing:** `python3 docs/check.py` (0 errors) and
    `python3 desk/build.py` (no ERRORS). Before pushing, check the diff holds
-   no amounts, zones or held tickers.
+   no amounts, zones or watchlist tickers.
 9. **Evidence before levels.** A level, setup or timing rule is shown as
    tradable only when the lab says so (`desk/setups.py`: realistic entries, no
    look-ahead, judged against buying on any day). On 11 Nov 2026 no
    quick-trade setup passed and plain monthly buying beat both timing rules
    for the fund. Say that plainly; never dress a line up as an edge.
-10. **Sizing is Mike's arithmetic.** Reserve, pots and risk per trade are
-    Mike's numbers in `desk/store/book.json`. Change them only when Mike says
-    so. Research support, not advice.
+10. **Sizing lives outside the desk.** Since 5 Dec 2026 reserve, pots, risk
+    per trade and position sizes live only in Mike's portfolio dashboard. The
+    desk gives levels, states and the plan's steps (first step only while the
+    tide is out); it never computes an amount. Research support, not advice.
+11. **Core-list calls are opt-in (since 5 Dec 2026).** A new `core` accumulate
+    row opens a scorecard call against SMH only with `"scorecard": true`, set
+    when Mike asks. Calls already open stay until the row leaves
+    `accumulate`. Fund and shot rows open calls as before. Never edit
+    `calls.json` or `stances.json` by hand.
 
 ## Routines
 
@@ -213,23 +227,63 @@ desk/public.py        the public slice (whitelist + private-sentence cut) -> doc
 desk/send.py          sends a text file to Mike's Telegram
 desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
 desk/backup.py        nightly copy of store + memos to the private backup repo
-desk/money.py         reads Mike's portfolio file READ-ONLY -> desk/store/money.json
-desk/plan.py          the brain: tide, freeze on a close below a break line, capital and pots, one decision row per name, notices, hedge chatter, roster health
-desk/setups.py        the trade brain: setup lab, order sheet, paper record, fund lab
-desk/sync_theses.py   copies changed level numbers to the dashboard's theses.json (dry run unless --write)
+desk/plan.py          the brain: tide, freeze on a close below a break line, lanes, one decision row per name, notices, hedge chatter, roster health
+desk/setups.py        the trade brain: setup lab, order sheet (no sizes), paper record, fund lab
+desk/sync_theses.py   reads signals.json; shows changed level numbers for the dashboard's theses.json (dry run unless --write)
 desk/snapshot.py      one-file copy of the page -> desk/store/snapshot/desk.html (private phone copy)
 desk/common.py        shared plumbing: paths (ROOT, SITE = docs/, DESK, STORE), JSON, Telegram
 desk/CLOUD_BRIEF.md   prompt for a hand-started cloud run
 ```
 
-In `desk/store/` (all private): `book.json` (Mike's sizing rules: reserve,
-pots, risk per trade, sleeves, standing plans), `holdings.json` (tickers only;
-action "holding", never scored), `calls.json` (the scorecard: opened and
+In `desk/store/` (all private): `watchlist.json` (`{"since", "tickers"}`:
+tickers only, no quantities, cost or ownership; each gets a memo row with
+action `track`, never scored; it replaced `holdings.json` on 5 Dec 2026),
+`book.json` (lanes, ticker aliases for the dashboard, standing level plans; no
+money), `signals.json` (the one-way feed, below), `calls.json` (the scorecard: opened and
 closed only by `build.py`, never by hand), `stances.json` (analyst track
 record, never by hand), `levels.json` (alert levels), `alerts.json` (every
 alert sent), `history.json` (daily closes for the charts), `posts/`,
 `prices/`, and the files `build.py` writes: `brain.json`, `decision.txt`,
-`frozen.json`, `notices.json`, `setups.json`, `trades.json`, `ta.json`.
+`frozen.json`, `notices.json`, `setups.json`, `trades.json`, `ta.json`,
+`signals.json`. The pre-5 Dec 2026 `book.json`, `holdings.json` and
+`money.json` sit in `archive/pre-round3-2026-12-05/` (private); nothing reads
+them.
+
+## The signals feed (`desk/store/signals.json`, since 5 Dec 2026)
+
+The one-way, read-only bridge to Mike's portfolio dashboard. `build.py`
+rewrites it on every build (only when something other than `built` changed),
+and refuses to write it if a money field appears. The dashboard, or its agent,
+reads it; the desk never reads anything back. Private: never commit it.
+
+```
+schemaVersion  1 (a breaking change bumps it)
+built          ISO time of the build (UTC)
+pricesAsOf     ISO time of the newest prices (UTC)
+memoDate       YYYY-MM-DD of the latest memo
+tide           { state: in|turning|out, bench: "SMH", price, asOf, ma50, ma200,
+                 above50, counted, text, rule }
+tickers        { "<TICKER>": {
+                   name, action: accumulate|watch|trim|avoid|track,
+                   sleeve: fund|shot|core, onWatchlist: bool,
+                   state: frozen|exit2|exit1|trigger|add|buy|wait|above|trim|watch|noprice,
+                   stateText, price, priceFrom, currency, distBuyPct (% above the buy line),
+                   frozen: null | { since, close, line, source },
+                   levels: { buyBelow, addBelow, stopAbove, trimAbove, breakBelow,
+                             buyAbove, exit1, exit2, buyBack } (only those set),
+                   levelsFrom: "memo YYYY-MM-DD" | "event YYYY-MM-DD" | "your plan",
+                   conviction: low|medium|high, thesis, invalidation,
+                   test: null | { metric, threshold, sourceName, source, by },
+                   nextEvent: null | { date, text },
+                   health: null, filings: null, crowding: null   (later phases)
+               } }
+tape           []    (later phase)
+bottleneckMap  null  (later phase)
+notices        [{ date, ticker, kind, text }]   once-only notices, newest first
+```
+
+No balance, pot, position size, share count, cost or P&L is ever in it. A
+reader should treat every field as research support, not advice.
 
 ## Data shapes
 
@@ -254,21 +308,23 @@ enforced by `desk/build.py`. Since the 14 Nov 2026 memo each row needs a
 `sleeve` and `levels.breakBelow`, shots need an `upside` case and
 `milestones`, and the memo needs a `voices` section; `hunt` is optional.
 
-**Capped holdings (2 Dec 2026).** Mike set his undecided holdings to capped.
+**Capped watchlist names (2 Dec 2026).** Mike set his undecided watchlist names to capped.
 A capped row carries `exit1`, `exit2` and `buyBack`: a third of a typical
 day's range under chart floors, always below the buy line. Between memos an
 event file in `desk/memos/events/` may carry them (its `levels` overlay the
 memo's); the next memo copies them into the row. The same lines live in the
 portfolio dashboard's `theses.json` (another project): write it only through
-its API (`PATCH /api/theses/<ticker>` with the live version), back up before
-any whole-file write, never put an amount in it.
+its API (`PATCH /api/theses/<ticker>` with the live version), or with
+`desk/sync_theses.py --write` (it backs the file up first) on Mike's yes;
+never put an amount in it.
 
 ## Voice
 
 Short sentences. Plain words. Write the bull and bear cases so both can be
 believed. In the guide, "watch" names a trigger, never a price level. In the
-memo, the accumulate zone is a price range with its valuation logic and
-sizing; it is research support, not advice.
+memo, the accumulate zone is a price range with its valuation logic and the
+plan's steps; it is research support, not advice. Say "watchlist" or "tracked
+names", never "your holdings", and never a position size.
 
 ## Moving to another agent (Codex, Antigravity)
 

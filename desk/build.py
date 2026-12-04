@@ -18,13 +18,16 @@
 5. "What changed": latest memo against the one before, plus event updates.
 6. Daily closes (desk/store/history.json) from the sheet's price_history tab,
    for the page's price charts. A failed fetch keeps the last good copy.
-7. The brain (since 11 Nov 2026): capital and pots from the operator's own
-   portfolio file (desk/money.py, read-only), the tide, freezes on a close
-   below a break line, one decision row per name with room to add
+7. The brain (since 11 Nov 2026; money taken out 5 Dec 2026): the tide,
+   freezes on a close below a break line, one signal row per name
    (desk/plan.py), the setup lab, order sheet and paper record
    (desk/setups.py), hedge chatter and roster health. Once-only Telegram lines
    go to desk/store/notices.json and the decision sheet to decision.txt.
-8. Writes docs/desk.js (window.DESK = {...}) so docs/index.html works from file://,
+8. The one-way feed desk/store/signals.json (since 5 Dec 2026): tide, levels,
+   states, thesis lines and next events per name, for the separate portfolio
+   dashboard to read. This project never reads the portfolio file; no amount,
+   position or cost ever goes into the feed.
+9. Writes docs/desk.js (window.DESK = {...}) so docs/index.html works from file://,
    and docs/desk-public.js, the whitelisted public slice (desk/public.py).
 All steps are idempotent: running build twice changes nothing.
 """
@@ -34,7 +37,8 @@ import re
 import sys
 from pathlib import Path
 
-from common import DESK, LATEST_PRICES, PRICES_DIR, ROOT, SITE, STATE_FILE, STORE, load_json, now_iso, save_json
+from common import (DESK, LATEST_PRICES, PRICES_DIR, ROOT, SIGNALS, SITE, STATE_FILE, STORE, load_json, now_iso,
+                    save_json, watchlist)
 
 MEMOS = DESK / "memos"
 EVENTS = MEMOS / "events"
@@ -46,12 +50,18 @@ HISTORY = STORE / "history.json"
 HISTORY_DAYS = 190            # about nine months of sessions per name
 BENCH = "SMH"
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-ACTIONS = {"accumulate", "watch", "trim", "avoid", "holding"}
+ACTIONS = {"accumulate", "watch", "trim", "avoid", "track", "holding"}   # "holding" is the pre-5 Dec 2026 word for "track"
 STANCES = {"bull", "bear", "mixed"}
 CONF = {"low", "medium", "high"}
 VERDICTS = {"confirms", "mixed", "breaks"}
 RULES_FROM = "2026-10-28"     # memos from here on need a named test on watch names and a positioning section
 RULES2_FROM = "2026-11-14"    # memos from here on need sleeves, break lines, upside cases on shots, and voices
+SCORE3_FROM = "2026-12-05"    # memos from here on open NEW scorecard calls on core (large-cap) rows only with "scorecard": true
+TRACKED = ("track", "holding")
+SCHEMA = 1                    # signals.json schemaVersion: bump only on a breaking change, and say so in AGENTS.md
+# Money fields of the pre-5 Dec 2026 brain: scrubbed from any cached copy, and refused in signals.json.
+NO_MONEY = {"capital", "pots", "room", "pos", "others", "bookFlags", "units", "avgCost", "sizeMYR", "shares", "lossAtStop",
+            "deployable", "liquid", "netWorth", "reserve", "cashOnHand", "brokerCash"}
 SLEEVES = {"fund", "shot", "core"}
 DOING = {"long", "adding", "hedged", "trimming", "raising cash", "short", "mixed", "quiet"}
 MILESTONE = {"pending", "hit", "missed"}
@@ -142,9 +152,9 @@ def validate(m, name):
         t, act = a.get("ticker", "?"), a.get("action")
         if (new or "sleeve" in a) and a.get("sleeve") not in SLEEVES:
             e.append("{}: {} needs sleeve: one of {}".format(name, t, sorted(SLEEVES)))
-        if new and act in ("accumulate", "holding") and not isinstance((a.get("levels") or {}).get("breakBelow"), (int, float)):
+        if new and act in ("accumulate",) + TRACKED and not isinstance((a.get("levels") or {}).get("breakBelow"), (int, float)):
             e.append("{}: {} needs levels.breakBelow (the close that freezes buying)".format(name, t))
-        if a.get("sleeve") == "shot" and act in ("accumulate", "holding") and (new or "upside" in a or "milestones" in a):
+        if a.get("sleeve") == "shot" and act in ("accumulate",) + TRACKED and (new or "upside" in a or "milestones" in a):
             up = a.get("upside") or {}
             if not (up.get("case") and isinstance(up.get("multiple"), (int, float)) and up.get("math")
                     and up.get("sources") and all(_url(u) for u in up["sources"])):
@@ -153,6 +163,8 @@ def validate(m, name):
             if not ms or any(not x.get("what") or x.get("status", "pending") not in MILESTONE
                              or (x.get("by") and not ISO.match(x["by"])) for x in ms):
                 e.append("{}: {} is a shot and needs milestones: what, by (ISO date or none), status pending|hit|missed".format(name, t))
+        if "scorecard" in a and not isinstance(a["scorecard"], bool):
+            e.append("{}: {} scorecard must be true or false".format(name, t))
         if "reargued" in a and not ((a["reargued"] or {}).get("text") and _url((a["reargued"] or {}).get("source"))):
             e.append("{}: {} reargued needs text (the new fact) and a source URL".format(name, t))
     if new and not m.get("voices"):
@@ -241,6 +253,15 @@ def split_adj(t, price, start, end):
 
 # ---------------------------------------------------------------- scorecard
 
+def opens_call(a, memo_date):
+    """Does this row open a NEW scorecard call? Accumulate rows do, except that
+    from SCORE3_FROM a core (large-cap) row needs an explicit "scorecard": true.
+    Open calls already on the record are never touched by this rule."""
+    if a.get("action") != "accumulate":
+        return False
+    return not (memo_date >= SCORE3_FROM and a.get("sleeve") == "core" and a.get("scorecard") is not True)
+
+
 def update_calls(latest, calls):
     changes = []
     s_memo, s_now = snap(latest["date"]), newest()
@@ -248,7 +269,7 @@ def update_calls(latest, calls):
     open_by = {c["ticker"]: c for c in calls if not c.get("closed")}
     for a in latest["accumulate"]:
         t = a["ticker"]
-        if a["action"] == "accumulate" and t not in open_by:
+        if opens_call(a, latest["date"]) and t not in open_by:
             c = {"ticker": t, "name": a["name"], "opened": latest["date"],
                  "refPrice": px(s_memo, t), "currency": cur(s_memo, t),
                  "benchRef": px(s_memo, BENCH), "zone": a["zone"],
@@ -446,24 +467,44 @@ def price_history(data):
     return hist
 
 
-def brain(memos, events, levels, calls, track, roster, s_now, data):
-    """Everything the command centre shows above the memo. Private: holds amounts."""
-    import money as money_mod
+def scrub(obj):
+    """Drop any money field from a cached brain (one written before 5 Dec 2026)."""
+    if isinstance(obj, dict):
+        return {k: scrub(v) for k, v in obj.items() if k not in NO_MONEY and not (k == "risk" and "sizeMYR" in obj)}
+    if isinstance(obj, list):
+        return [scrub(v) for v in obj]
+    return obj
+
+
+def money_keys(obj, path=""):
+    """Paths of any money field left in a structure (must be none)."""
+    out = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in NO_MONEY:
+                out.append(path + "." + k)
+            out += money_keys(v, path + "." + k)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out += money_keys(v, "{}[{}]".format(path, i))
+    return out
+
+
+def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch):
+    """Everything the Signals tab shows above the memo: the tide, freezes, one
+    row per name, the setup lab, notices and the voices. No money."""
     import plan
     import setups
     import support
     latest = memos[0]
-    book = money_mod.load_book()
-    money = money_mod.refresh()
     sleeves = plan.sleeve_map(book, latest)
-    cap = plan.capital(money, book, sleeves)
     prices = s_now.get("prices") or {}
     for t, lv in levels.items():
         sw = support.swing(data[t]) if data.get(t) else None
         if sw:
             lv["swing"] = round(sw, 4)
     prev = load_json(FROZEN, {})
-    cached = load_json(STORE / "brain.json", {})
+    cached = scrub(load_json(STORE / "brain.json", {}))
     if not data:                                   # no bars: keep the last picture rather than guess
         return cached, prev
     frozen = plan.freeze_state(levels, data, prev)
@@ -472,25 +513,77 @@ def brain(memos, events, levels, calls, track, roster, s_now, data):
     names = {t: lv.get("name", t).split(" (")[0] for t, lv in levels.items()}
     names.update({c["ticker"]: c["name"] for c in calls})
     calendar = (latest.get("market") or {}).get("calendar", [])
-    st = setups.build(data, prices, money, cap, names, calendar, tide["state"] if tide["state"] != "unknown" else "turning", frozen)
-    rows = plan.rows(levels, prices, data, frozen, plan.close_triggers(levels, data), tide, cap, money, book, latest, sleeves)
-    others = []
-    for t, r in ((money or {}).get("positions") or {}).items():
-        if t not in levels:
-            price = (prices.get(t) or {}).get("price") or r["filePrice"]
-            others.append({"ticker": t, "name": r["name"], "units": r["units"], "avgCost": r["avgCost"], "currency": r["currency"],
-                           "price": price, "priced": "sheet" if (prices.get(t) or {}).get("price") else "your file",
-                           "value": round(r["units"] * price * money["fx"].get(r["currency"], 1.0)),
-                           "pl": round((price / r["avgCost"] - 1) * 100, 1) if r["avgCost"] else None, "sleeve": sleeves.get(t)})
-    flags = plan.book_flags(rows, others)
-    save_json(NOTICES, plan.notices(rows, prev, frozen, st["orders"]))
-    DECISION.write_text(plan.decision_text(rows, tide, cap, st["orders"], flags), encoding="utf-8")
-    mine = set((money or {}).get("positions") or {}) | {t for t, s in sleeves.items()}
-    out = {"tide": tide, "capital": cap, "plan": rows, "frozen": frozen, "setups": st, "bookFlags": flags, "others": others,
+    st = setups.build(data, prices, names, calendar, tide["state"] if tide["state"] != "unknown" else "turning", frozen)
+    rows = plan.rows(levels, prices, data, frozen, plan.close_triggers(levels, data), latest, sleeves, watch)
+    notes = plan.notices(rows, prev, frozen, st["orders"])
+    save_json(NOTICES, notes)
+    DECISION.write_text(plan.decision_text(rows, tide, st["orders"]), encoding="utf-8")
+    mine = set(watch) | set(sleeves) | set(book.get("plans") or {})
+    out = {"tide": tide, "plan": rows, "frozen": frozen, "setups": st, "notices": notes,
            "chatter": plan.chatter(roster), "rosterHealth": plan.roster_health(roster, track, mine),
            "voices": latest.get("voices") or [], "hunt": latest.get("hunt") or []}
     save_json(STORE / "brain.json", out)
     return out, prev
+
+
+# ---------------------------------------------------------------- the one-way feed for the portfolio dashboard
+
+def signals_feed(latest, think, levels, s_now, watch):
+    """desk/store/signals.json: what the separate portfolio dashboard may read.
+    Prices, lines, states and the memo's words only. The contract is in AGENTS.md."""
+    import plan
+    today = __import__("datetime").date.today().isoformat()
+    calendar = (latest.get("market") or {}).get("calendar", [])
+    rows = {r["ticker"]: r for r in think.get("plan") or []}
+    memo_rows = {a["ticker"]: a for a in latest["accumulate"]}
+    order = [r["ticker"] for r in think.get("plan") or []] + [t for t in memo_rows if t not in rows]
+    tickers = {}
+    for t in order:
+        r, a, lv = rows.get(t) or {}, memo_rows.get(t) or {}, levels.get(t) or {}
+        action = a.get("action") or lv.get("action")
+        price = r.get("price") if r else px(s_now, t)
+        state = r.get("state") or ("noprice" if price is None else "watch")
+        tickers[t] = {
+            "name": a.get("name") or lv.get("name") or t,
+            "action": "track" if action in TRACKED + ("plan",) else action,
+            "sleeve": a.get("sleeve") or r.get("sleeve"),
+            "onWatchlist": t in watch,
+            "state": state, "stateText": plan.STATE_TEXT.get(state, state),
+            "price": price, "priceFrom": r.get("priceFrom") or ("sheet" if price is not None else None),
+            "currency": r.get("currency") or lv.get("currency") or cur(s_now, t),
+            "distBuyPct": r.get("distBuy"),
+            "frozen": r.get("frozen"),
+            "levels": r.get("levels") or {},
+            "levelsFrom": lv.get("source"),
+            "conviction": a.get("confidence"),
+            "thesis": a.get("thesis"),
+            "invalidation": a.get("invalidation"),
+            "test": a.get("test"),
+            "nextEvent": r.get("next") if r else plan._next_date(a or {"ticker": t}, calendar, today),
+            "health": None, "filings": None, "crowding": None,
+        }
+    td = think.get("tide") or {}
+    return {
+        "schemaVersion": SCHEMA, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "memoDate": latest["date"],
+        "tide": {k: td.get(k) for k in ("state", "bench", "price", "asOf", "ma50", "ma200", "above50", "counted", "text", "rule")},
+        "tickers": tickers, "tape": [], "bottleneckMap": None,
+        "notices": [{"date": n.get("date"), "ticker": n.get("ticker"), "kind": n["key"].split("|")[0], "text": n.get("text")}
+                    for n in think.get("notices") or []],
+    }
+
+
+def write_signals(feed):
+    """Write signals.json; leave the file alone when only `built` would change.
+    Returns 'written', 'unchanged' or an error string."""
+    bad = money_keys(feed)
+    if bad:
+        return "NOT written: money fields found at " + ", ".join(bad[:5])
+    old = load_json(SIGNALS, None)
+    if isinstance(old, dict) and {k: v for k, v in old.items() if k != "built"} == \
+            json.loads(json.dumps({k: v for k, v in feed.items() if k != "built"})):
+        return "unchanged"
+    save_json(SIGNALS, feed)
+    return "written"
 
 
 # ---------------------------------------------------------------- main
@@ -516,6 +609,13 @@ def main():
     if e1 or e2 or e3:
         print("ERRORS:\n  " + "\n  ".join(e1 + e2 + e3))
         return 1
+    for m in memos:                                # old memos say "holding"; everything downstream says "track"
+        for a in m["accumulate"]:
+            if a.get("action") == "holding":
+                a["action"] = "track"
+    for e in events:                               # and so do a few event files' level blocks
+        if isinstance(e.get("levels"), dict) and e["levels"].get("action") == "holding":
+            e["levels"]["action"] = "track"
     events.sort(key=lambda m: m["date"], reverse=True)
     s_now = newest()
     roster = load_json(DESK / "analysts.json", {"analysts": []})["analysts"]
@@ -529,11 +629,13 @@ def main():
     board_handles = {r["handle"] for r in log}
     track = score_analysts(log, roster + [{"handle": h} for h in sorted(board_handles - {a["handle"] for a in roster})], s_now)
 
-    import money as money_mod
-    levels = current_levels(memos[0], events, money_mod.load_book().get("plans")) if memos else {"levels": {}}
+    book = load_json(STORE / "book.json", {})        # lanes, ticker aliases, standing plans: no money since 5 Dec 2026
+    watch = watchlist()
+    levels = current_levels(memos[0], events, book.get("plans")) if memos else {"levels": {}}
     data = load_bars()
-    think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data) if memos else ({}, {})
+    think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data, book, watch) if memos else ({}, {})
     save_json(LEVELS, levels)
+    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch))) if memos else "no memo yet"
 
     wanted = set(levels["levels"]) | {c["ticker"] for c in calls} | {r["ticker"] for r in log} | {BENCH, "QQQ"}
     quotes = {t: {"price": px(s_now, t), "currency": cur(s_now, t)} for t in sorted(wanted) if px(s_now, t) is not None}
@@ -562,11 +664,13 @@ def main():
     unpriced = [c["ticker"] for c in calls if not c.get("closed") and c.get("refPrice") is None]
     if unpriced:
         print("WARNING: open calls with no price in the sheet:", ", ".join(unpriced))
-    if think.get("capital"):
-        c = think["capital"]
-        print("brain: tide {}, deployable RM {:,} (pots free: fund {:,} / shots {:,} / trades {:,}), {} frozen, {} order(s) on the sheet{}".format(
-            think["tide"]["state"], c["deployable"], c["pots"]["fund"]["free"], c["pots"]["shots"]["free"], c["pots"]["trades"]["free"],
-            len(think["frozen"]), len(think["setups"]["orders"]), " [portfolio figures are stale]" if c["stale"] else ""))
+    if think.get("tide"):
+        print("brain: tide {}, {} name(s), {} frozen, {} order(s) on the sheet".format(
+            think["tide"]["state"], len(think.get("plan") or []), len(think.get("frozen") or {}), len((think.get("setups") or {}).get("orders") or [])))
+    if fed.startswith("NOT"):
+        print("ERRORS:\n  signals.json " + fed)
+        return 1
+    print("signals.json {} ({} names)".format(fed, len(load_json(SIGNALS, {}).get("tickers", {}))))
     print("wrote desk.js and desk-public.js")
     return 0
 

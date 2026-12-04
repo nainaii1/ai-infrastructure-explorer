@@ -10,7 +10,7 @@ import glob
 import re
 from datetime import datetime, timedelta, timezone
 
-from common import DESK, POSTS_DIR, ROOT, STORE, load_json
+from common import DESK, POSTS_DIR, ROOT, STORE, load_json, watchlist
 
 OUT = DESK / "store" / "reading.md"
 
@@ -52,9 +52,9 @@ def trim(posts):
 
 
 def my_names():
-    """Tickers the operator holds, plans or hunts: their posts are read first."""
+    """Watchlist, lane, plan and hunt tickers: their posts are read first."""
     book = load_json(STORE / "book.json", {})
-    names = {t for ts in (book.get("sleeves") or {}).values() for t in ts} | set(book.get("plans") or {})
+    names = {t for ts in (book.get("sleeves") or {}).values() for t in ts} | set(book.get("plans") or {}) | set(watchlist())
     brain = load_json(STORE / "brain.json", {})
     names |= {h.get("ticker") for h in brain.get("hunt") or []}
     return {n.split(".")[0].upper() for n in names if n}
@@ -119,7 +119,7 @@ def main():
              and {x.upper() for x in CASHTAG.findall(p.get("text") or "")} & mine]
     if first:
         out.append("\n## On your names first ({}): {}\n".format(len(first), ", ".join(sorted(mine))))
-        out.append("These posts name a holding, a plan or a hunt-list name. They appear again under their analyst below.\n")
+        out.append("These posts name a watchlist, plan or hunt-list name. They appear again under their analyst below.\n")
         out.extend("- [{}] @{} {}: {}".format((p.get("postedAt") or p["collectedAt"])[:10], p.get("author"), p.get("url"),
                                              (p.get("text") or "")[:220].replace("\n", " ")) for p in
                    sorted(first, key=lambda x: x.get("postedAt") or x["collectedAt"]))

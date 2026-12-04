@@ -18,5 +18,6 @@ new rules there, not here.
   on port 8791. The browser pane shows a `file://` page without its scripts,
   so use the server.
 - **Phone copy:** weekly-memo step 5b publishes
-  `desk/store/snapshot/desk.html` as a PRIVATE artifact with the Artifact
-  tool, to the link in `desk/store/snapshot/artifact-url.txt`.
+  `desk/store/snapshot/desk.html` (about 430 KB since 5 Dec 2026) as a
+  PRIVATE artifact, to the link in `desk/store/snapshot/artifact-url.txt`:
+  `publish_files` sends it from disk, so the live page need not be read.

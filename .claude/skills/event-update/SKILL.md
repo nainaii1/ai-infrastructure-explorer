@@ -12,9 +12,10 @@ not wait until Saturday to know whether a result confirmed or broke a call.
 This is a short, sourced read on one event. It does **not** open or close
 scorecard calls: that stays with the weekly memo. It may reset the alert levels
 if the valuation anchor moved or the stock broke the support floor its zone
-was built on (`python3 desk/support.py <ticker>`). For a `holding` (the
-operator's own position, private), the update covers its levels and any
-decision it faces, never a scorecard call.
+was built on (`python3 desk/support.py <ticker>`). For a watchlist name
+(action `track`, older memos say `holding`; the list is private), the update
+covers its levels and any decision its lines face, never a scorecard call or
+a position size.
 
 Work from the project root.
 
@@ -90,7 +91,7 @@ python3 desk/build.py          # must show no ERRORS; shows the event on the Des
 ```
 
 Write `desk/store/event.txt` (plain text, under ~1,200 characters). If the
-build changed the name's state or room to add, add the matching line from
+build changed the name's state (in a zone, frozen, an exit step), add the matching line from
 `desk/store/decision.txt`:
 
 ```
