@@ -12,8 +12,9 @@ Slimmed on 5 Dec 2026 so it stays small enough to republish (target: under
 about 500 KB; it was 2.7 MB):
   * no built-in fonts: the page falls back to the phone's own serif, sans and
     mono faces; CSS comments, spacing and rules no page element can use go
-  * app.js loses comments and indentation; the guide and desk data ship as
-    gzip text the page unpacks on open (the browser's own DecompressionStream)
+  * app.js loses comments and indentation; the styles, the guide and the desk
+    data ship as gzip text the page unpacks on open (the browser's own
+    DecompressionStream; the page stays hidden until its styles are in)
   * desk data: the latest issue only, events since the issue before it, about
     four months of daily closes for the names on the page, open analyst stances
     (and those closed in the last 30 days), the latest alerts and orders, no
@@ -168,21 +169,25 @@ def read_js(path, var):
 
 
 def packed(var, obj):
-    """The data as gzip, base64 text in a string: about a quarter of its size.
-    The page unpacks it with the browser's own DecompressionStream (no library,
-    nothing loaded from outside), then starts the app."""
-    raw = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return "window.{}={};".format(var, json.dumps(base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode("ascii")))
+    """The data (or, given a string, the styles) as gzip, base64 text in a
+    string: about a quarter of its size. The page unpacks it with the browser's
+    own DecompressionStream (no library, nothing loaded from outside), then
+    starts the app."""
+    text = obj if isinstance(obj, str) else json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    return "window.{}={};".format(var, json.dumps(base64.b64encode(gzip.compress(text.encode("utf-8"), 9, mtime=0)).decode("ascii")))
 
 
-# Runs last: unpack the guide and the desk, then start the app (wrapped in
-# __boot so it waits for them). A browser without DecompressionStream (older
-# than iOS 16.4) gets a plain note instead of a blank page.
+# Runs last: unpack the styles, the guide and the desk, then show the page and
+# start the app (wrapped in __boot so it waits for them). The page is hidden
+# until then (HIDE), so it never flashes unstyled. A browser without
+# DecompressionStream (older than iOS 16.4) gets a plain note instead.
+HIDE = '<style id="__hide">body{visibility:hidden}</style>'
 LOADER = """(function(){
-function note(t){var p=document.createElement('p');p.style.cssText='margin:16px;padding:14px 16px;border:1px solid currentColor;border-radius:10px;font:15px/1.5 system-ui';p.textContent=t;document.body.prepend(p)}
+function show(){var h=document.getElementById('__hide');if(h)h.remove()}
+function note(t){show();var p=document.createElement('p');p.style.cssText='margin:16px;padding:14px 16px;border:1px solid currentColor;border-radius:10px;font:15px/1.5 system-ui';p.textContent=t;document.body.prepend(p)}
 if(!window.DecompressionStream){note('This phone copy needs a newer browser (iOS 16.4 or later). The full desk is on the Mac.');return}
-function unpack(b){var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(JSON.parse)}
-Promise.all([unpack(window.__DATA),unpack(window.__DESK)]).then(function(r){window.DATA=r[0];window.DESK=r[1];__boot()}).catch(function(e){note('This phone copy could not open its data ('+e+'). The full desk is on the Mac.')})
+function unpack(b){var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+Promise.all([unpack(window.__CSS),unpack(window.__DATA).then(JSON.parse),unpack(window.__DESK).then(JSON.parse)]).then(function(r){var st=document.createElement('style');st.textContent=r[0];document.head.appendChild(st);show();window.DATA=r[1];window.DESK=r[2];__boot()}).catch(function(e){note('This phone copy could not open its data ('+e+'). The full desk is on the Mac.')})
 })();"""
 
 
@@ -233,7 +238,7 @@ def main():
     app = (SITE / "app.js").read_text(encoding="utf-8")
     code = app + page
     parts = {
-        "css": minify_css((SITE / "style.css").read_text(encoding="utf-8"), code),
+        "css": packed("__CSS", minify_css((SITE / "style.css").read_text(encoding="utf-8"), code)),
         "data": packed("__DATA", read_js(SITE / "data.js", "DATA")),
         "desk": packed("__DESK", slim_desk(read_js(SITE / "desk.js", "DESK"))),
         "app": "function __boot(){" + minify_js(app) + "\n}",
@@ -243,9 +248,9 @@ def main():
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
         "<title>AI Supply Desk</title>",
-        "<style>" + parts["css"] + "</style>",
+        HIDE,
         body.strip(),
-        "<script>" + parts["data"] + parts["desk"] + "</script>",
+        "<script>" + parts["css"] + parts["data"] + parts["desk"] + "</script>",
         "<script>" + parts["app"].replace("</script", "<\\/script") + "</script>",
         "<script>" + LOADER + "</script>",
     ])
