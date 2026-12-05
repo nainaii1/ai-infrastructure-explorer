@@ -32,14 +32,15 @@ it has five pages. The public site has three: a public This week and Record (fro
   tagged), quick trades, and every name's chart. No money: since 5 Dec 2026
   sizing, cash and positions live only in your separate portfolio dashboard.
 - **Workings.** The old memos in full, folded.
-- **Guide.** The field guide below: Map, Narratives and Timeline.
+- **Guide.** The field guide below: The chain, Storylines and Timeline.
 
-- **The chain.** An explainer of the eleven layers, from the labs that pay for compute down to
-  the power that runs it. It opens on a stack of the layers, each drawn as the real thing it
-  makes or runs on (a data centre, a GPU rack, an accelerator with its HBM, a server tray, a
-  switch, an optical module, a DRAM stick, a wafer, a lithography machine, substrates, a power
-  line), then what changed lately, then one chapter per layer: what it is, what is short now,
-  what would change it, and its companies. Tap a company for its dossier.
+- **The chain.** A mind map of the eleven layers on one spine, from the labs that pay for
+  compute down to the power that runs it. Each layer card shows its drawing and what is short
+  there now; its companies branch off on both sides (hover one for what it does, click for its
+  dossier). A storyline bar lights up the companies a story touches. A reading panel beside the
+  map shows the open layer (what it is, what is short, what would change it, its companies,
+  the storylines through it, the latest developments) or storyline (the case, the counter, the
+  signposts); with nothing open it shows what changed lately. `#map/<layer>` links open a layer.
 - **Storylines.** An index of the nine stories with where each stands (building, consensus,
   contested, fading) and how much the guide has logged lately, then each story in full: the
   case against the counter, the signposts that would settle it, who it touches, the latest

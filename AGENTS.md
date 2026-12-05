@@ -83,7 +83,8 @@ selection; green and red only data. Five pages: **This week**, **Record**, **Sig
 (private: the tide, what needs a look, the tape of official factory
 numbers, the watchlist and every tracked name against its lines, in lanes; no money), **Workings** (the full memo, folded) and **Guide** (The chain,
 Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 layers drawn as
-the real thing it makes or runs on). A menu bar runs across the top on a computer; a tab bar sits at
+the real thing it makes or runs on; since 6 Dec 2026 The chain is a mind map with a storyline
+bar and a reading panel, and the guide reads as a dense research page, not a landing page). A menu bar runs across the top on a computer; a tab bar sits at
 the bottom on a phone. Search with ⌘K or `/`.
 
 This week shows the newest issue (since 5 Dec 2026): the headline and the list
