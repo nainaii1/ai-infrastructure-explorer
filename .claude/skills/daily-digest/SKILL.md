@@ -27,7 +27,8 @@ The first line runs the scan only if the 10:00/23:00 scan has not already run
 Read `desk/store/reading.md` (open any screenshot files it lists), the latest
 `desk/memos/*.json` (rows, sleeves, `market.calendar`), `desk/store/decision.txt`,
 `desk/store/notices.json`, `desk/store/alerts.json` and the roles in
-`desk/analysts.json`.
+`desk/analysts.json`. For SEC filings, run `python3 desk/filings.py --recent 13`
+(the collector logs them; information only, not tested yet).
 
 **Morning run only (10:20):** the event check. For any `market.calendar` item
 with a `ticker` dated today or in the last 3 days and no file yet in
@@ -41,12 +42,16 @@ page for whether the date is confirmed.
 1. **ACTION** — only what changed or needs him now: a notice from
    `notices.json` dated in the window (freeze, thaw, trigger, exit step), a price
    alert from the window, a name that moved into a buy or add zone, a name
-   within 3% of its buy or break line, an event update just written. A name that
+   within 3% of its buy or break line, an event update just written, and any SEC
+   filing marked `[alerted]` or `[over a line, ...]` in the window (a share sale,
+   an insider buy or sale over the line, a late-filing notice), one line each
+   with its link. A name that
    was already frozen or already in its zone yesterday is not news; leave it
    out. Add the TIDE line only if the tide changed. Nothing → "Nothing to do."
 2. **BY NAME** — the window's news grouped under the ticker it touches,
    watchlist names and shots first, then core list, then the fund ETFs. One line each,
-   naming the analyst. At most 4 names; skip names with nothing new. Prefer new
+   naming the analyst. A 13D/13G major-holder filing from the window goes here
+   under its name. At most 4 names; skip names with nothing new. Prefer new
    numbers, guidance, stance changes. Mark anything you did not check
    "unconfirmed".
 3. **BULLS vs SCEPTICS** — one line for the bull side, one for the sceptic

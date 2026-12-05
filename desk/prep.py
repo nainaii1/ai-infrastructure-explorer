@@ -60,6 +60,27 @@ def my_names():
     return {n.split(".")[0].upper() for n in names if n}
 
 
+def filings_block(since):
+    """Primary evidence first (since 5 Dec 2026): SEC filings logged by
+    desk/filings.py for the names the desk follows, in the same window."""
+    try:
+        import filings
+        rows = filings.recent(since[:10])
+    except Exception as ex:                          # never block the reading on the radar
+        return ["\n## SEC filings since {}: not available ({})\n".format(since[:10], ex)]
+    if not rows:
+        return ["\n## SEC filings since {}: none logged (share sales, insider trades, 5% holders, late notices)\n".format(since[:10])]
+    out = ["\n## SEC filings since {} ({}; information only, not tested yet)\n".format(since[:10], len(rows)),
+           "Share sales, open-market insider trades, planned sales (Form 144), 5% holders and late notices. "
+           "[alerted] marks the ones sent to Telegram; [over a line, first read] the ones the silent first read found. "
+           "Read the filing before citing it.\n"]
+    out.extend("- {}{} {}".format("[alerted] " if x["alerted"] else "[over a line, first read] " if x["notable"] else "", x["text"], x["url"])
+               for x in rows[:60])
+    if len(rows) > 60:
+        out.append("- ... and {} more: python3 desk/filings.py --since {}".format(len(rows) - 60, since[:10]))
+    return out
+
+
 def fmt(p):
     who = "@{}".format(p.get("author") or "?")
     if p.get("repostedBy"):
@@ -115,6 +136,7 @@ def main():
 
     order = ["Forwarded to the bot"] + roster + sorted(k for k in groups if k not in roster and k != "Forwarded to the bot")
     out = ["# Posts since {} ({} to read; {} short replies and repeat reposts left out)\n".format(since, len(posts), dropped)]
+    out.extend(filings_block(since))
     first = [p for p in posts if not p.get("repostedBy") and not p.get("replyTo")
              and {x.upper() for x in CASHTAG.findall(p.get("text") or "")} & mine]
     if first:

@@ -26,7 +26,9 @@
 8. The one-way feed desk/store/signals.json (since 5 Dec 2026): tide, levels,
    states, thesis lines and next events per name, for the separate portfolio
    dashboard to read. This project never reads the portfolio file; no amount,
-   position or cost ever goes into the feed.
+   position or cost ever goes into the feed. Each name carries its SEC
+   filings summary (desk/filings.py writes desk/store/filings.json; build only
+   reads it), which also goes to the decision sheet and the Signals page.
 9. Writes docs/desk.js (window.DESK = {...}) so docs/index.html works from file://,
    and docs/desk-public.js, the whitelisted public slice (desk/public.py).
 All steps are idempotent: running build twice changes nothing.
@@ -490,7 +492,7 @@ def money_keys(obj, path=""):
     return out
 
 
-def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch):
+def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch, filed=None):
     """Everything the Signals tab shows above the memo: the tide, freezes, one
     row per name, the setup lab, notices and the voices. No money."""
     import plan
@@ -517,7 +519,7 @@ def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch)
     rows = plan.rows(levels, prices, data, frozen, plan.close_triggers(levels, data), latest, sleeves, watch)
     notes = plan.notices(rows, prev, frozen, st["orders"])
     save_json(NOTICES, notes)
-    DECISION.write_text(plan.decision_text(rows, tide, st["orders"]), encoding="utf-8")
+    DECISION.write_text(plan.decision_text(rows, tide, st["orders"], filed), encoding="utf-8")
     mine = set(watch) | set(sleeves) | set(book.get("plans") or {})
     out = {"tide": tide, "plan": rows, "frozen": frozen, "setups": st, "notices": notes,
            "chatter": plan.chatter(roster), "rosterHealth": plan.roster_health(roster, track, mine),
@@ -528,7 +530,7 @@ def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch)
 
 # ---------------------------------------------------------------- the one-way feed for the portfolio dashboard
 
-def signals_feed(latest, think, levels, s_now, watch):
+def signals_feed(latest, think, levels, s_now, watch, fil=None):
     """desk/store/signals.json: what the separate portfolio dashboard may read.
     Prices, lines, states and the memo's words only. The contract is in AGENTS.md."""
     import plan
@@ -560,7 +562,7 @@ def signals_feed(latest, think, levels, s_now, watch):
             "invalidation": a.get("invalidation"),
             "test": a.get("test"),
             "nextEvent": r.get("next") if r else plan._next_date(a or {"ticker": t}, calendar, today),
-            "health": None, "filings": None, "crowding": None,
+            "health": None, "filings": (fil or {}).get(t), "crowding": None,
         }
     td = think.get("tide") or {}
     return {
@@ -633,9 +635,14 @@ def main():
     watch = watchlist()
     levels = current_levels(memos[0], events, book.get("plans")) if memos else {"levels": {}}
     data = load_bars()
-    think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data, book, watch) if memos else ({}, {})
+    import filings as radar                          # SEC radar (Phase 2): reads desk/store/filings.json only, no SEC calls
+    radar_store = load_json(radar.FILINGS, {})
+    fil = radar.summaries(radar_store)
+    week = (radar.today_myt() - __import__("datetime").timedelta(days=7)).isoformat()
+    filed = [x for x in radar.recent(week, radar_store) if x["notable"] or x["cls"] in ("holder", "late")] if radar_store.get("names") else None
+    think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if memos else ({}, {})
     save_json(LEVELS, levels)
-    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch))) if memos else "no memo yet"
+    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch), fil)) if memos else "no memo yet"
 
     wanted = set(levels["levels"]) | {c["ticker"] for c in calls} | {r["ticker"] for r in log} | {BENCH, "QQQ"}
     quotes = {t: {"price": px(s_now, t), "currency": cur(s_now, t)} for t in sorted(wanted) if px(s_now, t) is not None}
@@ -646,7 +653,9 @@ def main():
             "changes": what_changed(memos, calls, events) if memos else [],
             "track": track, "levels": levels["levels"], "exposures": load_json(STORE / "exposures.json", {}), "history": price_history(data), "ta": tested_levels(data),
             "brain": think,
-            "alerts": load_json(ALERT_LOG, [])[-20:][::-1]}
+            "alerts": load_json(ALERT_LOG, [])[-20:][::-1],
+            "filings": {"names": fil, "lastRun": radar_store.get("lastRun"),
+                        "recent": radar.recent((radar.today_myt() - __import__("datetime").timedelta(days=14)).isoformat(), radar_store)}}
     (SITE / "desk.js").write_text(
         "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"
         "window.DESK = " + json.dumps(desk, indent=1, ensure_ascii=False) + ";\n", encoding="utf-8")

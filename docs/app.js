@@ -696,6 +696,23 @@
   const B = (K && K.brain) || {};
   const TIDE = { in: 'Tide in', turning: 'Tide turning', out: 'Tide out', unknown: 'Tide unknown' };
   const WL = '<i class="wl" title="On the watchlist">watchlist</i>';
+  // SEC filings (desk/filings.py, Phase 2, 5 Dec 2026): share sales, open-market insider trades, late notices.
+  // Information only, not tested yet: nothing here moves a line or freezes a name.
+  const FIL = (K && K.filings) || {};
+  const usdS = v => v == null ? 'amount not given' : v >= 1e9 ? `$${(v / 1e9).toFixed(2)}bn` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}m` : `$${Math.round(v / 1e3)}k`;
+  const KIND = { shares: 'new shares', convertible: 'convertible', unclear: 'open it', unread: 'not read yet', registration: 'registration', resale: 'holders selling', unregistered: 'private placement' };
+  function filLine(t) {
+    const f = (FIL.names || {})[t];
+    if (!f) return '';
+    if (!f.covered) return `<div class="nc-fil muted">${esc(f.label || 'Filings: not covered')}</div>`;
+    const bits = [];
+    if (f.lastShareSale) bits.push(`share sale ${fmtDate(f.lastShareSale.date)} (${esc(f.lastShareSale.form)}${KIND[f.lastShareSale.kind] ? ', ' + KIND[f.lastShareSale.kind] : ''})${f.shareSales12m > 1 ? `, ${f.shareSales12m} in 12 months` : ''}`);
+    if (f.lastInsiderBuy) bits.push(`insider buy ${usdS(f.lastInsiderBuy.valueUSD)} ${fmtDate(f.lastInsiderBuy.date)}`);
+    if (f.lastInsiderSell) bits.push(`insider sale ${usdS(f.lastInsiderSell.valueUSD)} ${fmtDate(f.lastInsiderSell.date)}${f.lastInsiderSell.plan10b5 ? ' (pre-set plan)' : ''}`);
+    if (f.late12m) bits.push(`${f.late12m} late-filing notice${f.late12m > 1 ? 's' : ''}`);
+    const pend = f.insiderPending ? ` · ${f.insiderPending} insider form${f.insiderPending > 1 ? 's' : ''} still to read` : '';
+    return `<div class="nc-fil" title="SEC filings, 12 months. Information only, not tested yet."><b>SEC</b> ${bits.length ? bits.join(' · ') : f.insiderPending ? 'no share sale in 12 months; insider trades not read yet' : 'no share sale or insider market trade in 12 months'}${pend}</div>`;
+  }
   function ccCard(r) {
     const lv = LV[r.ticker], L = r.levels || {}, cur = r.currency || '';
     let where = '';
@@ -712,6 +729,7 @@
       ${exits}
       ${r.note ? `<div class="nc-note">${esc(r.note)}</div>` : ''}
       ${r.next ? `<div class="nc-next"><b>${dayDiff(todayMYT, r.next.date) <= 0 ? 'today' : dayDiff(todayMYT, r.next.date) + 'd'}</b> ${esc(r.next.text)}</div>` : ''}
+      ${filLine(r.ticker)}
     </a>`;
   }
   function commandCentre() {
@@ -733,10 +751,12 @@
     const act = P.filter(r => ['exit2', 'exit1', 'frozen', 'trigger', 'add', 'buy'].includes(r.state));
     const soon = P.filter(r => r.next && dayDiff(todayMYT, r.next.date) <= 2);
     const wk = daysAgo(7), recent = (K.alerts || []).filter(a => (a.at || '').slice(0, 10) >= wk).slice(0, 5);
+    const secWeek = (FIL.recent || []).filter(x => x.date >= wk && (x.notable || x.cls === 'holder' || x.cls === 'late')).slice(0, 8);
     const today = `<section class="dsec cc-sec" id="cc-today"><h2>Today</h2>
       ${act.length || soon.length ? `<ul class="today">${act.map(r => `<li class="st-${esc(r.state)}"><em class="stt">${esc(r.stateText)}</em> <b>${esc(r.name.split(' (')[0])}</b> at ${num(r.price)}${r.onWatchlist ? ' ' + WL : ''}</li>`).join('')}
         ${soon.map(r => `<li class="ev"><em class="stt">${dayDiff(todayMYT, r.next.date) <= 0 ? 'Today' : 'In ' + dayDiff(todayMYT, r.next.date) + 'd'}</em> <b>${esc(r.name.split(' (')[0])}</b> ${esc(r.next.text)}</li>`).join('')}</ul>` : '<p class="muted">Nothing needs a look today. Every name is waiting above its line.</p>'}
-      ${recent.length ? `<h4 class="sub">Price alerts, last 7 days</h4><ul class="chg">${recent.map(a => `<li class="k-alert"><time>${esc(fmtMYT(a.at))}</time> ${esc(a.text)}</li>`).join('')}</ul>` : ''}</section>`;
+      ${recent.length ? `<h4 class="sub">Price alerts, last 7 days</h4><ul class="chg">${recent.map(a => `<li class="k-alert"><time>${esc(fmtMYT(a.at))}</time> ${esc(a.text)}</li>`).join('')}</ul>` : ''}
+      ${secWeek.length ? `<h4 class="sub">SEC filings, last 7 days <small class="muted">information only, not tested yet</small></h4><ul class="chg">${secWeek.map(x => `<li class="k-sec"><time>${esc(fmtDate(x.date))}</time> ${esc(x.text)}${x.backfill && !x.alerted ? ' <small class="muted">(first read, not sent)</small>' : ''} ${link(x.url, 'filing')}</li>`).join('')}</ul>` : ''}</section>`;
 
     const lane = (id, title, blurb, rows, extra) => `<section class="dsec cc-sec" id="${id}"><h2>${title}</h2><p class="muted small">${blurb}</p>
       ${rows.length ? `<div class="cards">${rows.map(ccCard).join('')}</div>` : '<p class="muted small">No names in this lane yet. The next memo assigns them.</p>'}${extra || ''}</section>`;
@@ -767,7 +787,7 @@
       ${RH.seats.map(x => `<tr><td>@${esc(x.handle)}</td><td>${esc(role(x.handle))}</td><td class="num">${x.posts}</td><td class="num">${x.replies}</td><td class="num">${x.medianLen}</td><td class="num">${x.onTracked != null ? x.onTracked : '—'}</td><td class="num">${x.hedgeTalk}</td><td class="num">${x.hitRate == null ? '—' : x.hitRate + '%'}</td><td class="num">${pct(x.avgEdge)}</td></tr>`).join('')}</tbody></table></div>
       ${RH.cited.length ? `<p class="small muted">Outside accounts the roster cites most: ${RH.cited.map(c => `@${esc(c.handle)} (${c.bySeats} seats, ${c.times}×)`).join(' · ')}.</p>` : ''}</section>`;
 
-    const hunt = (B.hunt || []).length ? `<h4 class="sub">Hunt list: names not tracked yet</h4><div class="cards v">${B.hunt.map(h => `<div class="vc"><div class="nc-top"><b>${esc(h.ticker)}</b><span>${esc(h.name)}</span></div><p>${esc(h.why)}</p><p class="small"><b>Becomes a shot when:</b> ${esc(h.trigger)}</p><p class="small muted">${Object.entries(h.checks || {}).map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join(' · ')}</p></div>`).join('')}</div>` : '';
+    const hunt = (B.hunt || []).length ? `<h4 class="sub">Hunt list: names not tracked yet</h4><div class="cards v">${B.hunt.map(h => `<div class="vc"><div class="nc-top"><b>${esc(h.ticker)}</b><span>${esc(h.name)}</span></div><p>${esc(h.why)}</p><p class="small"><b>Becomes a shot when:</b> ${esc(h.trigger)}</p><p class="small muted">${Object.entries(h.checks || {}).map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join(' · ')}</p>${filLine(h.ticker)}</div>`).join('')}</div>` : '';
     // Signals shows bar, today, lanes and trades; Workings shows the voices.
     return {
       bar, today, trades, voices,

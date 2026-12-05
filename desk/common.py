@@ -64,7 +64,7 @@ def load_env():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"').strip("'")
-    for k in ("TELEGRAM_BOT_TOKEN",):
+    for k in ("TELEGRAM_BOT_TOKEN", "SEC_CONTACT"):
         if os.environ.get(k):
             env[k] = os.environ[k]
     return env

@@ -595,6 +595,9 @@ svg.zc.big, svg.rc { touch-action: pan-y; }
 .nc-where { font-size: 13px; }
 .nc-note { margin-top: 6px; font-size: 12px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 6px; }
 .nc-next { margin-top: 6px; font-size: 12px; } .nc-next b { font-family: var(--mono); color: var(--accent); margin-right: 4px; }
+.nc-fil { margin-top: 6px; font-size: 12px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.nc-fil b { font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--purple); margin-right: 4px; }
+.chg .k-sec::before { content: "SEC"; color: var(--purple); }
 .vc p { margin: 4px 0 0; font-size: 13px; } .vc .flag { color: var(--bear); }
 .tat tr.no td { color: var(--muted); } .tat tr.ok td:last-child { color: var(--bull); font-weight: 600; } .tat tr.base td { font-style: italic; }
 .chat { display: flex; align-items: flex-end; gap: 8px; height: 96px; margin: 6px 0 4px; }

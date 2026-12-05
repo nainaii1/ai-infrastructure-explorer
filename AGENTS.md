@@ -20,7 +20,8 @@ are relative to the project root.
 - **Money talk is research support, not advice.** Give levels, sizing logic
   and what would change the view. Mike places the trades.
 - **Never ask for, store or type a seed phrase or wallet private key.** Mike
-  pastes tokens into `desk/.env`; agents never type them.
+  pastes tokens into `desk/.env`; agents never type them. The same goes for
+  `SEC_CONTACT`, his contact email for the SEC radar.
 - **Scheduled runs have nobody to answer.** Finish what you safely can and put
   anything missing or failed at the top of the report.
 - **Anything visual** (pages, decks, video) follows the house style in
@@ -108,7 +109,7 @@ desk/              the automation: plain Python, standard library only
   store/           everything collected and computed (private, gitignored)
     HANDOVER.md    dated status: read it first for any desk work
     archive/       retired notes and the Nov 2026 cloud reports
-  .env             TELEGRAM_BOT_TOKEN (never committed)
+  .env             TELEGRAM_BOT_TOKEN and SEC_CONTACT (never committed)
 .claude/skills/    the four routines, one SKILL.md each
 .agents/skills/    links to the same four routines, for Codex and Antigravity
 ```
@@ -195,7 +196,7 @@ straight to `main` (no branch or PR for this repo). Read live numbers from
 
 | Job | When (MYT) | What |
 |---|---|---|
-| `com.aie.desk-collect` | 10:00 and 23:00 | `desk/collect.py`: analyst timelines via the free fxtwitter API, plus whatever Mike forwarded to the Telegram bot (subscriber posts, replies, screenshots). Price alerts run inside every pass (`desk/alerts.py` against `desk/store/levels.json`) |
+| `com.aie.desk-collect` | 10:00 and 23:00 | `desk/collect.py`: analyst timelines via the free fxtwitter API, plus whatever Mike forwarded to the Telegram bot (subscriber posts, replies, screenshots). Price alerts run inside every pass (`desk/alerts.py` against `desk/store/levels.json`), then the SEC radar (`desk/filings.py`) |
 | `com.aie.desk-preopen` | Mon-Fri 21:00 | Refreshes the latest prices (never a memo's dated snapshot), rebuilds `docs/desk.js`, sends any once-only notice (freeze, thaw, trigger, exit step, tradable setup). US prices are the last close |
 | `com.aie.desk-backup` | 23:30 | Pushes `desk/store/` and `desk/memos/` to the PRIVATE repo `nainaii1/ai-desk-private` |
 
@@ -206,6 +207,33 @@ Install or reload a job:
 (today: Claude desktop scheduled tasks `ai-desk-daily-digest` and
 `ai-desk-weekly-memo`). Each run opens this folder, reads this file and
 follows its routine.
+
+## The SEC radar (`desk/filings.py`, since 5 Dec 2026)
+
+Every collector run reads the free EDGAR feed
+(`data.sec.gov/submissions/CIK##########.json`, never `efts.sec.gov`) for each
+US-filing name the desk follows (watchlist, memo rows, hunt list) and logs new
+filings. It names itself with `SEC_CONTACT` from `desk/.env` (the SEC asks
+automated readers for a contact; without it the run skips with a one-line
+reminder). Each desk ticker is matched to its SEC filer by ticker, then by the
+dashboard aliases, and kept only if the SEC's company name matches the desk's;
+`settings.secTicker` in `filings.json` maps a line whose US filer trades under
+another ticker. Non-US lines and funds are marked "not covered".
+
+| Class | Forms | What happens |
+|---|---|---|
+| Share sale | S-1, S-3, S-3ASR, F-1, F-3, F-3ASR, 424B1-424B5, 424B7, FWP, 8-K item 3.02 | Telegram once. A 424B/FWP cover is opened: plain debt is logged only; shares, convertibles and unclear covers alert |
+| Insider | Form 4 codes P and S only, Form 144 | Telegram at USD 250k+ sale or 100k+ buy (`settings.sellUSD`, `buyUSD`). Unreadable: "not read", never guessed |
+| Major holder | 13D, 13G and amendments | the next daily digest |
+| Late | NT 10-Q, NT 10-K, NT 20-F | Telegram once |
+| Periodic | 8-K item 2.02, 10-Q, 10-K, 20-F, 40-F, 6-K | logged only |
+
+The first sight of a name backfills 12 months silently; documents are opened
+up to 80 a run (90-second budget), newest first, so a backfill finishes over a
+few runs. Information only, not tested yet (Rule 9): a filing never freezes a
+name or moves a line. `python3 desk/filings.py --dry-run` tests without saving
+or sending; `--recent HOURS` and `--since DATE` print the log for the digest
+and the memo.
 
 ## Handover (desk work only)
 
@@ -226,6 +254,7 @@ desk/build.py         validates memos, keeps the scorecard, writes docs/desk.js 
 desk/public.py        the public slice (whitelist + private-sentence cut) -> docs/desk-public.js
 desk/send.py          sends a text file to Mike's Telegram
 desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
+desk/filings.py       SEC radar: share sales, insider trades, 5% holders, late notices -> desk/store/filings.json; Telegram once per filing over a line
 desk/backup.py        nightly copy of store + memos to the private backup repo
 desk/plan.py          the brain: tide, freeze on a close below a break line, lanes, one decision row per name, notices, hedge chatter, roster health
 desk/setups.py        the trade brain: setup lab, order sheet (no sizes), paper record, fund lab
@@ -239,7 +268,9 @@ In `desk/store/` (all private): `watchlist.json` (`{"since", "tickers"}`:
 tickers only, no quantities, cost or ownership; each gets a memo row with
 action `track`, never scored; it replaced `holdings.json` on 5 Dec 2026),
 `book.json` (lanes, ticker aliases for the dashboard, standing level plans; no
-money), `signals.json` (the one-way feed, below), `calls.json` (the scorecard: opened and
+money), `signals.json` (the one-way feed, below), `filings.json` (the SEC
+radar: settings, the ticker -> CIK map, seen filings; private),
+`calls.json` (the scorecard: opened and
 closed only by `build.py`, never by hand), `stances.json` (analyst track
 record, never by hand), `levels.json` (alert levels), `alerts.json` (every
 alert sent), `history.json` (daily closes for the charts), `posts/`,
@@ -275,7 +306,13 @@ tickers        { "<TICKER>": {
                    conviction: low|medium|high, thesis, invalidation,
                    test: null | { metric, threshold, sourceName, source, by },
                    nextEvent: null | { date, text },
-                   health: null, filings: null, crowding: null   (later phases)
+                   filings: null | { covered: false, why, label }
+                          | { covered: true, secName, secUrl, since, shareSales12m,
+                              lastShareSale: null | { date, form, kind, url },
+                              lastInsiderBuy / lastInsiderSell: null | { date, who, role,
+                                sharesTraded, valueUSD, plan10b5, url },
+                              late12m, insiderPending, note }   (SEC radar, since 5 Dec 2026)
+                   health: null, crowding: null   (later phases)
                } }
 tape           []    (later phase)
 bottleneckMap  null  (later phase)

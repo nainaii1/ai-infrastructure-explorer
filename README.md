@@ -168,6 +168,15 @@ Between memos the desk keeps working:
   breaks the call, judged against the test the memo named in advance (a
   metric, a number and who reports it). Hyperscaler results get a "capex
   read" across the whole list.
+- **SEC radar (since 5 Dec 2026).** Twice a day the collector reads the
+  SEC's free filing feed for every US-listed name the desk follows. Telegram
+  tells you the same day when a company files to sell new shares, when an
+  executive or big holder buys or sells shares on the open market (USD 100k+
+  buys, 250k+ sales), or when a report is filed late. Each Signals card shows
+  a short SEC line; foreign lines say "not covered". It is information only,
+  not tested yet: it never moves a line. It needs one line in `desk/.env`:
+  `SEC_CONTACT=` and an email (the SEC asks automated readers for a contact;
+  no account needed).
 - **Positioning.** Each memo asks whether a move is positioning (fund flows,
   retail leverage, credit, a stretched chart) or fundamentals.
 - **Analyst track record.** Every bull or bear stance on the board is
@@ -191,6 +200,7 @@ nightly copy goes to the private repo `nainaii1/ai-desk-private`.
 | Daily digest on Telegram | 10:20 and 23:20 (not Saturday morning) |
 | Weekly memo on the page + summary on Telegram | Saturday 13:30 |
 | Price alerts | whenever a name changes zone (checked at 10:00 and 23:00 MYT) |
+| SEC filing alerts | a new share sale, insider trade over the line or late notice (checked at 10:00 and 23:00 MYT) |
 | Pre-open price refresh and notices | Mon–Fri 21:00 |
 | Event update after results | the morning after |
 | Private backup | nightly 23:30 |

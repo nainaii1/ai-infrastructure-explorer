@@ -7,6 +7,10 @@
    run (links, pasted text, screenshots; subscriber-only posts and replies
    included) and saves those too, replying "saved" to each.
 
+After that, every run checks price alerts (desk/alerts.py) and the SEC radar
+(desk/filings.py: share sales, insider trades, late notices; it skips with a
+reminder until SEC_CONTACT is in desk/.env).
+
 Nothing is judged here. Posts land verbatim in desk/store/posts/; the memo run
 decides what matters. The collector starts, works, and exits: there is no
 long-running bot to crash.
@@ -415,6 +419,12 @@ def main():
         except Exception as e:
             print("alerts: FAILED ({})".format(e))
             problems.append("price alerts could not run: {}".format(e))
+        try:
+            import filings                  # SEC share sales, insider trades, late notices (since 5 Dec 2026)
+            with stage_limit(STAGE_LIMIT, "SEC filings"):
+                filings.run(tg=tg, state=state)
+        except Exception as e:
+            print("filings: FAILED ({})".format(e))
 
     state["lastRun"] = now_iso()
     state["lastAdded"] = len(added)

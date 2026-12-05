@@ -86,7 +86,15 @@ from it into a tracked file.
 - **Quick trades.** The setup lab decides what is tradable; on 11 Nov 2026
   nothing was (no setup beat buying on any day once entries were realistic).
   Never present a level as a quick trade the lab has not passed.
-- **Reading.** `reading.md` opens with "On your names first": posts that name
+- **SEC filings (since 5 Dec 2026).** `reading.md` now opens with the SEC
+  block from `desk/filings.py`: share sales (424B, S-3, S-1, 8-K item 3.02),
+  open-market insider buys and sales (Form 4 codes P and S), planned sales
+  (Form 144), 5% holders (13D/13G) and late notices for the week's names. They
+  are primary evidence with a filing link: cite the filing, not a post about
+  it. Information only, not tested yet (Rule 9): a filing never moves a line
+  or freezes a name on its own; if one changes the case, say so in the thesis
+  or `flags` with the link. Non-US lines show "not covered".
+- **Reading.** After the SEC block, `reading.md` has "On your names first": posts that name
   a watchlist, plan or hunt-list ticker. Read that block first, then the roster. Roles are in `desk/analysts.json`.
 - **Roster health** (first memo of each month): read `rosterHealth` in
   `desk/store/brain.json` and suggest one add or drop in `flags`, with the

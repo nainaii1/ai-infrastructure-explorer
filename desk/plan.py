@@ -236,7 +236,7 @@ def notices(plan_rows, prev_frozen, frozen, signals):
     return out
 
 
-def decision_text(plan_rows, tide_now, signals):
+def decision_text(plan_rows, tide_now, signals, filed=None):
     """The decision sheet as plain text, for Telegram (weekly summary, daily
     digest). Prices and lines only: no amounts, no positions."""
     L = ["TODAY · {}".format(datetime.now(timezone(timedelta(hours=8))).strftime("%d %b %Y, %H:%M MYT"))]
@@ -263,6 +263,12 @@ def decision_text(plan_rows, tide_now, signals):
             L.append("• {} {}: entry about {}, stop {}, target {}{}".format(
                 s["name"], s["label"], fmt_price(s["entry"], s["currency"]), fmt_price(s["stop"], s["currency"]),
                 fmt_price(s["target"], s["currency"]), " (blocked: {})".format(s["blocked"]) if s.get("blocked") else ""))
+    if filed is not None:
+        L.append("")
+        L.append("SEC FILINGS, LAST 7 DAYS (information only, not tested yet)")
+        L.extend("• " + x["text"] for x in filed[:6]) if filed else L.append("• Nothing that crossed a line.")
+        if len(filed) > 6:
+            L.append("• and {} more on the Signals page".format(len(filed) - 6))
     L.append("")
     L.append("Sizing lives in your portfolio dashboard. Research support, not advice.")
     return "\n".join(L) + "\n"

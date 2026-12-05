@@ -31,7 +31,9 @@ python3 desk/collect.py        # fresh posts, prices, alerts
   catalyst, zone, `levels` and invalidation, and what the memo's calendar
   said to watch for.
 - Run `python3 desk/prep.py --hours 36` and read what the analysts said about
-  the result.
+  the result. Its SEC block (top of `reading.md`) shows any share sale or
+  insider trade around the event: mention one only if it bears on the call,
+  with its filing link.
 - Today's price is in `desk/store/prices_latest.json` (the collector refreshes
   it at 10:00 and 23:00 MYT; check its `asOf`).
 
