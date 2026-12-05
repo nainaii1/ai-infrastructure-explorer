@@ -1,7 +1,7 @@
 # AGENTS.md: AI Infrastructure Explorer + fund desk
 
-The one rulebook for any AI agent working in this folder: Claude Code, Codex,
-Antigravity, or whatever comes next. `CLAUDE.md` only points here, so keep
+The one rulebook for any AI agent working in this folder: Antigravity (Gemini,
+the main tool since 6 Dec 2026), Codex, Claude Code, or whatever comes next. `CLAUDE.md` only points here, so keep
 every project rule in this file. People should start with `README.md`. Paths
 are relative to the project root.
 
@@ -48,6 +48,15 @@ narrative) without following their convictions; keep an honest record. Each
 idea is **long** (12-36 months) or **short** (weeks to 3 months, with an end
 date). The old lanes (fund, shots, core) live on only inside the adapter that
 feeds alerts and `signals.json`.
+
+**The model fund and the briefs (6 Dec 2026).** Mike wants direction, not
+only verdicts. Every weekly issue and every **pre-open brief** (Monday and
+Wednesday 20:30 MYT, before the US open) carries a `fund`: target weights in %
+of a paper fund (SMH plus buy and hold ideas, 15% cap per name, 20% on
+short-term ideas, cash by the tide) and the moves since the last one. The
+record scores the fund against SMH. Mike turns the % into money in his
+portfolio dashboard; the desk never holds an amount. He reads on a computer,
+not a phone, so the phone copy stopped; Telegram carries the 3-line notes.
 
 ## What this is
 
@@ -120,7 +129,9 @@ desk/              the automation: plain Python, standard library only
   *.py             the scripts (table below)
   analysts.json    the roster (edit to add or drop an analyst)
   CLOUD_BRIEF.md   prompt for a hand-started cloud run (public: no data)
-  launchd/         the three background jobs (installed copies live in
+  agent.py         runs one routine with Antigravity (agy), for launchd
+  launchd/         the background jobs and the three AI runs, prompts/ holds
+                   the AI runs' prompts (installed copies of the jobs live in
                    ~/Library/LaunchAgents)
   memos/           issues/ (the weekly issue, since 5 Dec 2026), the old
                    weekly memos, events/ (private, gitignored)
@@ -128,8 +139,8 @@ desk/              the automation: plain Python, standard library only
     HANDOVER.md    dated status: read it first for any desk work
     archive/       retired notes and the Nov 2026 cloud reports
   .env             TELEGRAM_BOT_TOKEN and SEC_CONTACT (never committed)
-.claude/skills/    the three routines, one SKILL.md each
-.agents/skills/    links to the same three routines, for Codex and Antigravity
+.agents/skills/    the four routines, one SKILL.md each (since 6 Dec 2026)
+.claude/skills/    links to the same routines, for Claude Code
 ```
 
 ## Hard rules
@@ -159,7 +170,8 @@ desk/              the automation: plain Python, standard library only
    plans and levels: no watchlist ticker or level from it goes into a tracked
    file, a commit message or anything public. Since 5 Dec 2026 the desk holds
    no money at all: no balance, pot, position size, share count or cost
-   anywhere in it (`build.py` refuses to write `signals.json` if one appears).
+   anywhere in it (the model fund's target weights in %, since 6 Dec 2026,
+   are not money) (`build.py` refuses to write `signals.json` if one appears).
    **The desk never reads or writes Mike's `portfolio.json`** (another
    project). The only bridge to his portfolio dashboard is the one-way
    `desk/store/signals.json` (below), plus `desk/sync_theses.py` for level
@@ -183,10 +195,15 @@ desk/              the automation: plain Python, standard library only
    for the fund. Say that plainly; never dress a line up as an edge. A
    buy-up-to price is a valuation, not a timing signal: it carries its
    valuation logic and its source.
-10. **Sizing lives outside the desk.** Since 5 Dec 2026 reserve, pots, risk
+10. **Amounts live outside the desk.** Since 5 Dec 2026 reserve, pots, risk
     per trade and position sizes live only in Mike's portfolio dashboard. The
-    desk gives verdicts, buy-up-to prices, exit triggers and alert levels; it
-    never computes an amount. Research support, not advice.
+    desk gives verdicts, buy-up-to prices, exit triggers, alert levels and,
+    since 6 Dec 2026, the model fund's target weights in % (`fund` in each
+    weekly issue and brief; rules in `.agents/skills/weekly-update/SKILL.md`
+    step 6, enforced by `build.py`). It never computes an amount. The record
+    scores the fund against SMH (`ledger.py`: it moves to each issue's weights
+    at the first SMH close after the issue and drifts until the next).
+    Research support, not advice.
 11. **The record (since 5 Dec 2026).** `desk/ledger.py` rebuilds
     `desk/store/ledger.json` from the issues on every build. An idea opens at
     the first issue that lists it and is priced at the first close after that
@@ -204,18 +221,20 @@ desk/              the automation: plain Python, standard library only
 12. **Blind second opinion.** Every new idea, and every idea on the first
     Saturday of the month, is re-checked by a fresh agent that sees only
     prices, history, the tape, the SEC log and the web, never the desk's own
-    view (`.claude/skills/weekly-update/blind-recheck.md`). Check what it
-    claims against the sources before using it.
+    view (`.agents/skills/weekly-update/blind-recheck.md`), run as a separate
+    `agy -p` process per name. Check what it claims against the sources before
+    using it.
 
 ## Routines
 
 Each routine is a plain-Markdown `SKILL.md` that any agent can follow. The
-files live in `.claude/skills/<name>/` and are linked from
-`.agents/skills/<name>/`, so edit them in one place.
+files live in `.agents/skills/<name>/` (since 6 Dec 2026) and are linked from
+`.claude/skills/<name>/`, so edit them in one place.
 
 | Routine | When | What |
 |---|---|---|
-| `weekly-update` | Saturday 13:30 MYT (scheduled; skipped if a weekly issue is dated that Friday or Saturday), or "run the desk" | Gather, re-judge the list, spend most of the run on discovery (the scan, the analysts' new names), blind second opinion, write `desk/memos/issues/<date>.json`, build, 0-3 sourced guide developments, a 3-line Telegram note, the phone copy, commit and push only `docs/data.js` and `docs/desk-public.js`. The first Saturday of the month adds a blind re-check of every idea |
+| `weekly-update` | Saturday 13:30 MYT (scheduled; skipped if a weekly issue is dated that Friday or Saturday), or "run the desk" | Gather, re-judge the list, spend most of the run on discovery (the scan, the analysts' new names), blind second opinion, set the model fund, write `desk/memos/issues/<date>.json`, build, 0-3 sourced guide developments, a 3-line Telegram note, commit and push only `docs/data.js` and `docs/desk-public.js`. The first Saturday of the month adds a blind re-check of every idea |
+| `preopen-brief` | Monday and Wednesday 20:30 MYT (scheduled), or "brief me" | Re-judge the list on the latest prices and news, set the model fund's weights, write a `brief` issue (no new ideas: those wait for Saturday's second opinion), build, a 3-line Telegram note with the direction. Commits nothing |
 | `daily-check` | 10:30 MYT Sunday to Friday (scheduled), or "anything I need to know" | Read everything new; log official numbers (the tape); write event reads for calendar items and next checks, settling forecasts; write an `update` issue if a verdict must change; Telegram only on one of six material triggers |
 | `log-development` | Mike shares a filing, release or post | One dated, sourced entry in `docs/data.js` |
 
@@ -242,11 +261,24 @@ straight to `main` (no branch or PR for this repo). Read live numbers from
 Install or reload a job:
 `cp desk/launchd/<job>.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/<job>.plist`.
 
-**AI runs.** The daily check and the weekly update are scheduled in the agent
-app (today: Claude desktop scheduled tasks `ai-desk-daily-digest`, titled "AI
-desk: daily check", and `ai-desk-weekly-memo`, titled "AI desk: weekly
-update"; the ids kept their old names). Each run opens this folder, reads this
-file and follows its routine.
+**AI runs (since 6 Dec 2026: Antigravity through launchd).** Three launchd
+jobs run `desk/agent.py <routine>`, which starts Antigravity's command line
+(`~/.gemini/bin/agy -p`, unattended, in this folder) with the prompt in
+`desk/launchd/prompts/<routine>.txt`. A failed run sends a one-line Telegram
+note. The runner is Python, not a shell script: macOS lets the scheduled
+Python read `~/Documents`, but not a scheduled shell. Logs:
+`~/Library/Logs/desk-agent-<routine>.log`.
+
+| Job | When (MYT) | Routine |
+|---|---|---|
+| `com.aie.desk-agent-daily-check` | Sun-Fri 10:30 | `daily-check` |
+| `com.aie.desk-agent-preopen-brief` | Mon and Wed 20:30 | `preopen-brief` |
+| `com.aie.desk-agent-weekly-update` | Sat 13:30 | `weekly-update` |
+
+To run one now by hand: `python3 desk/agent.py preopen-brief`. To switch tool,
+change only the command in `desk/agent.py`. The Claude desktop scheduled
+tasks (`ai-desk-daily-digest`, `ai-desk-weekly-memo`) were paused on 6 Dec
+2026; never run both, or Telegram gets two notes.
 
 ## The discovery scan (`desk/scan.py`, since 5 Dec 2026)
 
@@ -350,7 +382,8 @@ desk/backup.py        nightly copy of store + memos to the private backup repo
 desk/plan.py          the brain: tide, freeze on a close below a break line, lanes, one decision row per name, notices, hedge chatter, roster health
 desk/setups.py        the trade brain: setup lab, order sheet (no sizes), paper record, fund lab
 desk/sync_theses.py   reads signals.json; shows changed level numbers for the dashboard's theses.json (dry run unless --write)
-desk/snapshot.py      one-file copy of the page -> desk/store/snapshot/desk.html (private phone copy)
+desk/snapshot.py      one-file copy of the page -> desk/store/snapshot/desk.html (the phone copy; retired 6 Dec 2026, kept)
+desk/agent.py         runs one AI routine with Antigravity (agy -p), for the launchd jobs; Telegram on failure
 desk/common.py        shared plumbing: paths (ROOT, SITE = docs/, DESK, STORE), JSON, Telegram
 desk/CLOUD_BRIEF.md   prompt for a hand-started cloud run
 ```
@@ -421,6 +454,8 @@ tape           [{ series, label, group: korea|taiwan|memory, layer, period, date
                   value, unit, yoy, mom, direction, low, high, source, checked }]
                  the newest reading of each series (since 5 Dec 2026; information only)
 bottleneckMap  null  (later phase)
+fund           null | { from: issue date, direction, cash: %, weights: { "<TICKER>": % } }
+                 the model fund's target weights (since 6 Dec 2026; % only, never an amount)
 notices        [{ date, ticker, kind, text }]   once-only notices, newest first
 ```
 
@@ -446,7 +481,7 @@ Private companies use an uppercase slug as `ticker` (`OPENAI`) with
 `listed: false`; the page shows the name instead of the slug.
 
 The issue shape (format 3) is documented in
-`.claude/skills/weekly-update/SKILL.md` and enforced by `desk/build.py`; the
+`.agents/skills/weekly-update/SKILL.md` and enforced by `desk/build.py`; the
 5 Dec 2026 issue is a full example. Each idea carries a verdict
 (buy|hold|avoid|exit), a horizon (long|short, short with an `until` date),
 confidence, what the price assumes, where the desk differs, why now, what ends
@@ -458,7 +493,11 @@ memo-shaped rows for the alerts, the brain and `signals.json` (buy and hold
 become accumulate, avoid stays avoid, exit becomes trim; short is a shot, long
 is core). An idea without an exit price has no break line, so it never
 freezes. The old memo shape (rows with a `sleeve` and `levels.breakBelow`)
-stays valid for the old memos and the track rows.
+stays valid for the old memos and the track rows. Issue kinds: `weekly`,
+`monthly`, `brief` (Mon/Wed pre-open) and `update` (the daily check, one
+change). Each weekly, monthly and brief issue carries `fund`: `{direction,
+cash, cashWhy, weights: [{ticker, weight, why}], moves: [{ticker, from, to,
+why}]}`.
 
 **Capped watchlist names (2 Dec 2026).** Mike set his undecided watchlist names to capped.
 A capped row carries `exit1`, `exit2` and `buyBack`: a third of a typical
@@ -479,33 +518,29 @@ and what would change the view; it is research support, not advice. "No
 change" is a good answer. Say "watchlist" or "tracked
 names", never "your holdings", and never a position size.
 
-## Moving to another agent (Codex, Antigravity)
+## Agents (since 6 Dec 2026)
 
-1. **Instructions:** both read `AGENTS.md` from the project root on their
-   own. Nothing to copy.
-2. **Routines:** both look for `SKILL.md` folders in `.agents/skills/`, which
-   already links to the three routines. When Claude is retired, move the real
-   folders from `.claude/skills/` into `.agents/skills/` and delete the links.
-3. **Mike's cross-project rules** live in `~/.claude/CLAUDE.md`. The parts
-   this project needs are in "Who you work for" above. For the rest, copy that
-   file to `~/.codex/AGENTS.md` (Codex) or `~/.gemini/GEMINI.md` (Antigravity).
-4. **Background jobs:** nothing to do. launchd runs plain Python with no AI.
-5. **The two AI runs:** recreate the daily check (10:30 MYT, Sunday to
-   Friday) and the weekly update (Saturday 13:30 MYT) in the new tool's
-   scheduler. Today's
-   prompts are in `~/.claude/scheduled-tasks/ai-desk-*/SKILL.md`. Pause the
-   Claude ones the same day so Telegram does not get two copies.
-6. **Claude-only steps inside the routines:**
-   - The phone copy (weekly-update step 9) publishes a private Claude artifact.
-   - The blind second opinion (weekly-update step 4) needs fresh sub-agents.
-     Without them, start a new session per name with only the brief.
-     Without that tool, skip the step and say so in the Telegram note.
-   - "Open the screenshot with Read" means view the image with whatever the
-     tool has.
-   - The browser check uses a local server:
+Mike moved from Claude to **Antigravity (Gemini)**, with Codex as the
+alternative. Both read this file and `.agents/skills/` on their own.
+
+1. **Instructions:** this file. Mike's cross-project rules are in
+   `~/.gemini/GEMINI.md` (Antigravity) and `~/.codex/AGENTS.md` (Codex), copies
+   of `~/.claude/CLAUDE.md`; update all three together.
+2. **Routines:** `.agents/skills/` (real folders); `.claude/skills/` links to
+   them.
+3. **Scheduled runs:** launchd plus `desk/agent.py` (above). To move to Codex,
+   change the command in `desk/agent.py` to `codex exec` with the same prompt
+   files, run one daily check by hand, and compare.
+4. **Background jobs:** plain Python, no AI; nothing to do.
+5. **Tool-specific steps inside the routines:**
+   - The blind second opinion (weekly-update step 4) is a separate
+     `agy -p` process per name, given only the brief.
+   - "Open the screenshot" means view the image with whatever the tool has.
+   - The page check uses a local server:
      `python3 -m http.server 8791 --bind 127.0.0.1 --directory docs`, then
-     open `http://localhost:8791/#week`.
-7. **Memory:** Claude keeps notes on past decisions outside this repo. The
-   ones the desk needs are already in `desk/store/HANDOVER.md` and this file.
-8. **Test before switching:** run one daily check by hand in the new tool and
-   compare it with the last Claude one.
+     `http://localhost:8791/#week`.
+6. **Memory:** past decisions the desk needs are in `desk/store/HANDOVER.md`
+   and this file; no tool's private memory is needed.
+7. **Retired with Claude (6 Dec 2026):** the phone copy (a private Claude
+   artifact; `desk/snapshot.py` stays but no routine runs it) and the Claude
+   desktop scheduled tasks (paused).

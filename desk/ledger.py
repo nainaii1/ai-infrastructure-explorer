@@ -18,6 +18,11 @@ fetches, and nothing here is edited by hand.
     worst fall  an equal-weight paper list of the open buy/hold ideas, in
                 percentages only (a measuring device, never sizing), against
                 SMH over the same days.
+    fund        the model fund (since 6 Dec 2026): each issue's `fund` block sets
+                target weights in % of a paper fund (cash allowed). The fund moves
+                to them at the first SMH close after the issue's date and drifts
+                with prices until the next one. Its return and worst fall are
+                shown against SMH. Percentages only, never an amount.
     forecasts   dated yes/no questions with a probability and a base rate;
                 resolved by a later issue or event file. Brier score against
                 the base rate's Brier score.
@@ -338,6 +343,58 @@ def nav(ideas, px):
             "benchWorst": worst([x[2] for x in path]), "path": path, "leftOut": left_out}
 
 
+def fund(issues, px):
+    """The model fund: rebalance to each issue's target weights at the first
+    SMH close after the issue, hold (and drift) until the next. Weights of a
+    name without daily closes sit in cash and are named in leftOut. Local
+    currency, no FX, no costs. Percentages only, never an amount."""
+    plans = [(x["date"], x["fund"]) for x in sorted(issues, key=lambda x: x["date"]) if x.get("fund")]
+    if not plans or not px.bars.get(BENCH):
+        return None
+    days = [d for d, _ in px.bars[BENCH] if d > plans[0][0]]
+    target = plans[-1][1]
+    out = {"target": target, "targetFrom": plans[-1][0], "days": 0, "rebalances": [], "leftOut": []}
+    if not days:
+        out["note"] = "waits for its first close after {}".format(plans[0][0])
+        return out
+    price = lambda t, d: (px.asof(t, d) or (None, None))[1]
+    units, cash, v, b0, path, pi, left = {}, 1.0, 1.0, None, [], 0, set()
+    for d in days:
+        v = cash + sum(u * (price(t, d) or 0) for t, u in units.items()) if units or path else 1.0
+        if pi < len(plans) and plans[pi][0] < d:
+            while pi + 1 < len(plans) and plans[pi + 1][0] < d:
+                pi += 1
+            plan = plans[pi][1]
+            units, cash = {}, v * float(plan.get("cash") or 0) / 100
+            for w in plan.get("weights", []):
+                p = price(w["ticker"], d) if px.bars.get(w["ticker"]) else None
+                if p:
+                    units[w["ticker"]] = v * w["weight"] / 100 / p
+                else:
+                    cash += v * w["weight"] / 100
+                    left.add(w["ticker"])
+            out["rebalances"].append({"date": d, "issue": plans[pi][0]})
+            pi += 1
+        b = price(BENCH, d)
+        b0 = b0 or b
+        path.append((d, round(v, 4), round(b / b0, 4)))
+
+    def worst(vals):
+        peak, dd = vals[0], 0.0
+        for x in vals:
+            peak = max(peak, x)
+            dd = min(dd, x / peak - 1)
+        return round(100 * dd, 1)
+
+    last = days[-1]
+    now = {t: round(100 * u * (price(t, last) or 0) / v, 1) for t, u in units.items()} if v else {}
+    out.update(start=path[0][0], days=len(path) - 1, ret=round(100 * (path[-1][1] - 1), 1),
+               benchRet=round(100 * (path[-1][2] - 1), 1), worst=worst([x[1] for x in path]),
+               benchWorst=worst([x[2] for x in path]), path=path, leftOut=sorted(left),
+               now={"cash": round(100 * cash / v, 1) if v else None, "weights": now})
+    return out
+
+
 def score_forecasts(fc):
     done = [f for f in fc if f.get("outcome") is not None]
     if not done:
@@ -383,7 +440,7 @@ def update(issues, events, bars, latest, today=None):
     for i in ideas:
         rows.append(dict(i, mark=mark(i, px, latest)))
     return {"started": out["started"], "legacyFrozen": out["legacyFrozen"], "ideas": rows,
-            "summary": summarise(rows), "list": nav(ideas, px), "forecasts": fc, "forecastScore": score_forecasts(fc)}
+            "summary": summarise(rows), "list": nav(ideas, px), "fund": fund(issues, px), "forecasts": fc, "forecastScore": score_forecasts(fc)}
 
 
 def note_frozen(day):

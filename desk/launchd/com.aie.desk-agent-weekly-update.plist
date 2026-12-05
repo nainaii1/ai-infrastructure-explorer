@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the weekly-update routine with Antigravity (agy), unattended: python3 desk/agent.py weekly-update.
+  If the Mac was asleep at the time, launchd runs it on wake.
+  Install:   cp desk/launchd/com.aie.desk-agent-weekly-update.plist ~/Library/LaunchAgents/ &&
+             launchctl load ~/Library/LaunchAgents/com.aie.desk-agent-weekly-update.plist
+  Log:       ~/Library/Logs/desk-agent-weekly-update.log
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.aie.desk-agent-weekly-update</string>
+  <key>ProgramArguments</key>
+  <array><string>/Library/Frameworks/Python.framework/Versions/3.14/bin/python3</string><string>-u</string><string>/Users/mikembp/Documents/Claude/ai-supply-desk/desk/agent.py</string><string>weekly-update</string></array>
+  <key>WorkingDirectory</key><string>/Users/mikembp/Documents/Claude/ai-supply-desk</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>/Users/mikembp/Library/Logs/desk-agent-weekly-update.log</string>
+  <key>StandardErrorPath</key><string>/Users/mikembp/Library/Logs/desk-agent-weekly-update.log</string>
+</dict>
+</plist>

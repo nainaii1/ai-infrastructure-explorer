@@ -1,6 +1,6 @@
 ---
 name: weekly-update
-description: The Saturday update of the AI supply desk. Re-judge the list, look for new opportunities, write the weekly issue (desk/memos/issues/), refresh the record, the guide and the phone copy, and send a 3-line Telegram note. The first Saturday of each month adds a blind re-check of every idea. Use when the operator says "/weekly-update", "run the desk", "weekly update", "weekly memo", or when the scheduled weekly task fires.
+description: The Saturday update of the AI supply desk. Re-judge the list, look for new opportunities, set the model fund's weights, write the weekly issue (desk/memos/issues/), refresh the record and the guide, and send a 3-line Telegram note. The first Saturday of each month adds a blind re-check of every idea. Use when the operator says "/weekly-update", "run the desk", "weekly update", "weekly memo", or when the scheduled weekly task fires.
 ---
 
 # Weekly update (since 5 Dec 2026; replaced the weekly memo)
@@ -11,7 +11,9 @@ The desk is the operator's personal AI analyst. He reads one page and a
 3-line note in 2-3 minutes; the work behind it is yours. The issue answers
 five questions: what is happening in the chain, where the next opportunities
 are, what to buy, hold, avoid or exit and why, what changed, and how good the
-record is. Research support, not advice. Work from the project root and run
+record is. Since 6 Dec 2026 it also runs the **model fund**: target weights in
+% of a paper fund, so the operator gets a direction ("move X from 5% to 10%"),
+never an amount. He reads it on a computer, not a phone. Research support, not advice. Work from the project root and run
 the commands yourself; he does not use a terminal.
 
 ## What matters most
@@ -131,8 +133,20 @@ source.
 
 When an idea opens, when one may close, and monthly for every idea and
 watchlist name: start one fresh agent per name with
-`.claude/skills/weekly-update/blind-recheck.md`, filled in. It writes
-`desk/store/recheck/<ticker>.json`. Then verify it before you use it:
+`.agents/skills/weekly-update/blind-recheck.md`, filled in. It writes
+`desk/store/recheck/<ticker>.json`.
+
+A fresh agent is a separate process that has seen nothing of this run. With
+Antigravity, write the filled brief to `desk/store/recheck/<ticker>-brief.md`
+and run, one name at a time:
+
+```bash
+~/.gemini/bin/agy -p "$(cat desk/store/recheck/<ticker>-brief.md)" --print-timeout 1200s
+```
+
+(Claude: one background sub-agent per name. Codex: `codex exec` with the
+brief.) If no fresh process can be started, skip the step and say so at the
+top of the note. Then verify it before you use it:
 
 - prices, closes, highs and lows against `history.json`;
 - Taiwan revenue against the cached tables in `desk/store/scan/`;
@@ -160,7 +174,7 @@ example.
 
 ```json
 {
-  "version": 3, "kind": "weekly|monthly|update", "date": "YYYY-MM-DD",
+  "version": 3, "kind": "weekly|monthly|brief|update", "date": "YYYY-MM-DD",
   "headline": "One sentence on the week.",
   "chain": [{"layer": "memory", "temp": "heating|steady|cooling|unknown", "ruleTemp": "only when you override",
              "line": "the number and what it means", "source": "https://..."}],
@@ -187,6 +201,12 @@ example.
   }],
   "track": ["the watchlist rows, copied"],
   "calendar": [{"date": "YYYY-MM-DD", "ticker": "TICKER", "event": "...", "source": "https://..."}],
+  "fund": {
+    "direction": "one line: what to do now, e.g. Hold SMH; add MU up to 10% under its buy-up-to; keep 30% cash while the tide is out",
+    "cash": 30, "cashWhy": "why this much cash",
+    "weights": [{"ticker": "SMH", "weight": 50, "why": "the core"}, {"ticker": "TICKER", "weight": 10, "why": "..."}],
+    "moves": [{"ticker": "TICKER", "from": 5, "to": 10, "why": "the fact that moved it"}]
+  },
   "forecasts": [], "resolved": [],
   "changed": ["three to five lines: what changed and why, the one that matters first"]
 }
@@ -198,6 +218,28 @@ idea carries the operator's capped exits as
 `"capped": {"exit1": n, "exit2": n, "buyBack": n}` and leaves the track list.
 Give every calendar item for a listed name its `ticker`; the daily check uses
 it. Hyperscaler results (MSFT, GOOGL, AMZN, META, ORCL) get a ticker too.
+
+### The model fund (since 6 Dec 2026)
+
+Every weekly, monthly and brief issue carries `fund`: target weights in % of
+a paper fund. The record moves the fund to them at the first SMH close after
+the issue and scores it against SMH (return and worst fall). Percentages only:
+never an amount, a share count or "your holdings".
+
+- Holdings are SMH (the core) and ideas marked `buy` or `hold` in the same
+  issue. Avoid and exit names hold 0%. `build.py` refuses anything else.
+- One name is capped at 15%; short-term ideas together at 20%. Weights plus
+  `cash` add to 100.
+- Buy only at or under the buy-up-to price: above it, the target waits and
+  the `direction` says "add under <price>". A `hold` is not added to.
+- Cash follows the tide (`decision.txt`): more cash when it is out, less when
+  it is in. Say why in `cashWhy`. The lab found plain monthly buying beat
+  timing rules (Rule 9), so cash is risk control, not a timing edge.
+- `moves` lists every weight that changed since the last issue with a fund,
+  including a sale to 0% and `"ticker": "CASH"`. No change: an empty list and
+  a direction that says "No change: <why>".
+- Never force a move. Change a weight only for a sourced fact, a verdict
+  change, a price crossing the buy-up-to, or the tide.
 
 **Monthly mode** adds `"monthly": {"rank": [ideas best to worst against SMH,
 one line each], "postMortems": [one line per idea closed this month: what we
@@ -211,8 +253,10 @@ stays a track row with fresh levels.
 python3 desk/build.py     # must print no ERRORS; read the "record:" line and every WARNING
 ```
 
-Open the page through the `explorer` preview server (`.claude/launch.json`,
-port 8791) and confirm the issue shows. Stop the server afterwards.
+Check the page: start `python3 -m http.server 8791 --bind 127.0.0.1 --directory docs`
+in the background, open `http://localhost:8791/#week` (a browser tool, or at
+least `curl -s localhost:8791/desk.js | grep -c '"fund"'`), confirm the issue
+and the fund show, then stop the server.
 
 ## 8. The guide
 
@@ -222,30 +266,25 @@ subscriber posts, never a watchlist ticker). A company joins the guide only by
 sitting on a constraint. Bump `meta.updated`; `python3 docs/check.py` must
 show 0 errors. A quiet week adds none.
 
-## 9. Telegram and the phone copy
+## 9. Telegram
 
 Write `desk/memos/issues/<date>-telegram.txt`, plain text, three lines (four
 in monthly mode), anything broken first:
 
 ```
 DESK · <date>
-1. <the list in one line: BUY <name> up to <price> · HOLD <names> · EXIT <name>>
-2. <the change that matters, or "No change: <why>">
-3. Record: <n> ideas, <x> ahead of SMH, forecasts <a> of <b> right · Next: <date> <event>
-Phone: <url>
+1. Fund: <the direction line> (<moves, e.g. MU 5→10%, cash 30→25%>)
+2. <the change that matters, or a new opportunity, or "No change: <why>">
+3. Record: fund <x>% vs SMH <y>%, <n> ideas · Next: <date> <event>
 ```
 
 ```bash
 python3 desk/send.py desk/memos/issues/<date>-telegram.txt
-python3 desk/snapshot.py      # writes desk/store/snapshot/desk.html (private)
 ```
 
-Publish the snapshot to the SAME private artifact (the link in
-`desk/store/snapshot/artifact-url.txt`): `get_artifact` for its slug and live
-version, `list_files` for its path, then `publish_files` with that slug,
-`base_version`, the file as that path, and `label: "Issue <date>"`. Never
-publish it anywhere else or make it public. Without an artifact tool, say so
-in the note.
+The full issue is on the page at `http://localhost:8791/#week` on the Mac.
+(The phone copy, a Claude artifact, stopped on 6 Dec 2026: the operator reads
+on a computer.)
 
 ## 10. Commit and push (public files only)
 

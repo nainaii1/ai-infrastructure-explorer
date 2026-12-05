@@ -11,7 +11,9 @@ Most days the operator hears nothing. He gets a Telegram note only when
 something on the list below happened, and it takes him 30-60 seconds. You
 still read everything every day. Research support, not advice.
 
-**Saturday before 13:30 MYT: stop.** The weekly update covers it.
+**Saturday before 13:30 MYT: stop.** The weekly update covers it. Monday and
+Wednesday evenings the pre-open brief (`preopen-brief`) sets the fund; the
+morning check still runs.
 
 ## 1. Gather
 
@@ -76,7 +78,9 @@ For a `nextCheck`, set the next one in the weekly update.
 **When a verdict must change now** (an exit trigger hit, or a fact that ends
 the case): copy the latest issue to `desk/memos/issues/<today>.json` with
 `"kind": "update"`, change only those rows, and list what changed in
-`changed`. The record closes or turns the idea at the next close. Never change
+`changed`. If the issue has a `fund` and a changed row is now avoid or exit,
+set its weight to 0 in `fund.weights` (drop the row), add it to cash, and list
+it in `fund.moves`; `build.py` refuses a fund that holds an avoid or exit. The record closes or turns the idea at the next close. Never change
 a `buyUpTo` because the price moved; that waits for a sourced fact and the
 weekly update.
 

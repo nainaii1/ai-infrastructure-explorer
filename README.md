@@ -5,7 +5,7 @@ what constrains each layer right now, the storylines that explain the tape, and
 a dated, sourced log of what has changed.
 
 Open `docs/index.html` by double-clicking it. No server, no build, no dependencies.
-AI agents (Claude, Codex, Antigravity): read `AGENTS.md` first.
+AI agents (Antigravity, Codex, Claude): read `AGENTS.md` first.
 
 ## What it is
 
@@ -55,7 +55,7 @@ Every company and narrative has a link (`index.html#c/NVDA`,
 
 ```
 README.md          this file
-AGENTS.md          the rulebook for AI agents (Claude, Codex, Antigravity)
+AGENTS.md          the rulebook for AI agents (Antigravity, Codex, Claude)
 CLAUDE.md          points to AGENTS.md
 docs/              the web page (GitHub Pages serves this folder)
   index.html       the page
@@ -105,13 +105,22 @@ without a reason to be on the map.
 finds and times a few names that can multiply, without a bad run eating the
 money you live on. Finding new opportunities comes first; re-reading the same
 names comes second. It never forces a call: "no change" is a good answer. How
-much to buy is decided in your separate portfolio dashboard, and you place
-the trades. Research support, not advice.
+much to buy in ringgit is decided in your separate portfolio dashboard, and
+you place the trades. Research support, not advice.
 
-**Your time.** Saturday: one page and a 3-line Telegram note, 2-3 minutes.
-The first Saturday of the month: 5-10 minutes, with a blind re-check of every
-idea. Other days: nothing, unless something material happened, and then a
-note you can read in under a minute.
+**The model fund (since 6 Dec 2026).** For a clear direction, the desk runs a
+paper fund in percentages: SMH as the core, the ideas it rates buy or hold
+(at most 15% each, 20% for all short-term ideas together) and cash, more of
+it when the market tide is out. Each issue says what to hold now and what to
+move ("add Micron from 5% to 10% under its buy-up-to price"). You turn the %
+into money in your dashboard. The record scores the fund against SMH.
+
+**Your time.** Monday and Wednesday evening, before the US open: a 3-line
+Telegram brief with the fund's direction. Saturday: one page and a 3-line
+note, 2-3 minutes. The first Saturday of the month: 5-10 minutes, with a
+blind re-check of every idea. Other days: nothing, unless something material
+happened, and then a note you can read in under a minute. Read the page on
+your computer at `http://localhost:8791/#week`.
 
 **The weekly issue** (Saturday 13:30 MYT) answers five questions:
 
@@ -183,6 +192,8 @@ nightly copy goes to the private repo `nainaii1/ai-desk-private`.
 |---|---|
 | Collector reads timelines and the bot's inbox | 10:00 and 23:00 MYT |
 | Daily check (Telegram only if material) | 10:30, Sunday to Friday |
+| Who runs the AI work | Antigravity (Gemini), started by the Mac's scheduler; a failed run sends a Telegram line |
+| Pre-open brief: the fund's direction on the page + 3-line note on Telegram | Monday and Wednesday 20:30 |
 | Weekly issue on the page + 3-line note on Telegram | Saturday 13:30 (monthly re-check on the first Saturday) |
 | Price alerts | whenever a name changes zone (checked at 10:00 and 23:00 MYT) |
 | SEC filing alerts | a new share sale, insider trade over the line or late notice (checked at 10:00 and 23:00 MYT) |

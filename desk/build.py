@@ -229,7 +229,8 @@ def validate_event(ev, name):
 
 # ---------------------------------------------------------------- the weekly issue (format 3, since 5 Dec 2026)
 
-ISSUE_KINDS = {"weekly", "monthly", "update"}   # update: a mid-week copy of the list with one change (the daily check)
+ISSUE_KINDS = {"weekly", "monthly", "brief", "update"}   # brief: Mon/Wed pre-open copy; update: a copy with one change (the daily check)
+FUND_MAX_NAME, FUND_MAX_SHORT = 15, 20    # model fund: % cap per single name (SMH exempt), % cap on all short-term ideas
 VERDICT = {"buy", "hold", "avoid", "exit"}
 HORIZON = {"long", "short"}
 CROWD = {"quiet", "building", "crowded"}
@@ -276,6 +277,48 @@ def issue_levels(r):
         if k in ("exit1", "exit2", "buyBack") and v is not None:
             lv[k] = v
     return lv
+
+
+def _check_fund(x, name):
+    """The model fund (since 6 Dec 2026): target weights in % of a paper fund."""
+    f = x.get("fund")
+    if f is None:
+        return []
+    e, w = [], "{}: fund".format(name)
+    ideas = {r.get("ticker"): r for r in x.get("ideas") or []}
+    if not f.get("direction"):
+        e.append(w + " needs direction: one line on what to do now")
+    if not _num(f.get("cash")) or not 0 <= f["cash"] <= 100:
+        e.append(w + " cash must be a % from 0 to 100")
+    total, short, seen = f.get("cash") if _num(f.get("cash")) else 0, 0, set()
+    for r in f.get("weights") or []:
+        t, wt = r.get("ticker"), r.get("weight")
+        if t in seen:
+            e.append("{} {} appears twice".format(w, t))
+        seen.add(t)
+        if not _num(wt) or wt <= 0:
+            e.append("{} {} weight must be a % above 0".format(w, t))
+            continue
+        total += wt
+        if not r.get("why"):
+            e.append("{} {} needs why".format(w, t))
+        if t == "SMH":
+            continue
+        idea = ideas.get(t)
+        if not idea or idea.get("verdict") not in ("buy", "hold"):
+            e.append("{} {} must be SMH or an idea marked buy or hold in this issue".format(w, t))
+        elif wt > FUND_MAX_NAME:
+            e.append("{} {} is {}%; one name is capped at {}%".format(w, t, wt, FUND_MAX_NAME))
+        if idea and idea.get("horizon") == "short":
+            short += wt
+    if short > FUND_MAX_SHORT:
+        e.append("{} short-term ideas add to {}%; the cap is {}%".format(w, short, FUND_MAX_SHORT))
+    if abs(total - 100) > 0.5:
+        e.append("{} weights plus cash add to {}%, not 100%".format(w, round(total, 1)))
+    for m in f.get("moves") or []:
+        if not (m.get("ticker") and _num(m.get("from")) and _num(m.get("to")) and m.get("why")):
+            e.append("{} move {!r} needs ticker, from, to (%) and why".format(w, m.get("ticker")))
+    return e
 
 
 def validate_issue(x, name):
@@ -361,6 +404,7 @@ def validate_issue(x, name):
     for c in x.get("calendar") or []:
         if not ISO.match(c.get("date", "")) or not c.get("event") or not _url(c.get("source")):
             e.append("{}: calendar item {!r} needs an ISO date, the event and a source".format(name, c.get("event")))
+    e += _check_fund(x, name)
     bad = money_keys(x)
     if bad:
         e.append("{}: money fields are not allowed on the desk: {}".format(name, ", ".join(bad[:5])))
@@ -706,7 +750,7 @@ def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch,
 
 # ---------------------------------------------------------------- the one-way feed for the portfolio dashboard
 
-def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None):
+def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, fund=None):
     """desk/store/signals.json: what the separate portfolio dashboard may read.
     Prices, lines, states and the memo's words only. The contract is in AGENTS.md."""
     import plan
@@ -746,6 +790,8 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None):
         "schemaVersion": SCHEMA, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "memoDate": latest["date"],
         "tide": {k: td.get(k) for k in ("state", "bench", "price", "asOf", "ma50", "ma200", "above50", "counted", "text", "rule")},
         "tickers": tickers, "tape": tape_rows or [], "bottleneckMap": None,
+        "fund": None if not fund else {"from": fund["date"], "direction": fund["fund"].get("direction"), "cash": fund["fund"].get("cash"),
+                                       "weights": {w["ticker"]: w["weight"] for w in fund["fund"].get("weights", [])}},
         "notices": [{"date": n.get("date"), "ticker": n.get("ticker"), "kind": n["key"].split("|")[0], "text": n.get("text")}
                     for n in think.get("notices") or []],
     }
@@ -872,7 +918,8 @@ def main():
     filed = [x for x in radar.recent(week, radar_store) if x["notable"] or x["cls"] in ("holder", "late")] if radar_store.get("names") else None
     think, _ = brain(led, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if led else ({}, {})
     save_json(LEVELS, levels)
-    fed = write_signals(signals_feed(led[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store))) if led else "no memo yet"
+    fed = write_signals(signals_feed(led[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store),
+                                     next((x for x in reversed(issues) if x.get("fund")), None) if issues else None)) if led else "no memo yet"
 
     hist = price_history(data)
     record = ledger.update(issues, events, hist, s_now) if issues else None
@@ -892,7 +939,7 @@ def main():
                         "recent": radar.recent((radar.today_myt() - __import__("datetime").timedelta(days=14)).isoformat(), radar_store)},
             "tape": tape.for_page(tape_store),
             "issue": issues[-1] if issues else None,
-            "weekly": next((x for x in reversed(issues) if x["kind"] != "update"), None),   # chain and opportunities live here
+            "weekly": next((x for x in reversed(issues) if x["kind"] in ("weekly", "monthly")), None),   # chain and opportunities live here
             "issues": [{"date": x["date"], "kind": x["kind"], "headline": x.get("headline")} for x in issues][::-1],
             "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
     (SITE / "desk.js").write_text(

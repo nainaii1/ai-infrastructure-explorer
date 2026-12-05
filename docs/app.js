@@ -2023,6 +2023,31 @@
       <p class="muted">The new record started ${R.started ? fmtDate(R.started) : 'not yet'}. Each idea is scored against ${esc(K.bench || 'SMH')} from the first close after the issue that opened it, so nothing is marked until then${marked.length ? '' : '; none has its first close yet'}. The September to December scorecard is frozen as the legacy record${R.legacyFrozen ? ` (${fmtDate(R.legacyFrozen)})` : ''}, losses included.</p>
       ${rows ? `<div class="i-table"><table class="rec"><thead><tr><th>Idea</th><th>Opened</th><th>State</th><th class="r">Return</th><th class="r">Against ${esc(K.bench || 'SMH')}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   }
+  // The model fund (since 6 Dec 2026): target weights in % of a paper fund, never an amount.
+  function fundSec(x, R) {
+    const f = x.fund, rf = (R || {}).fund;
+    if (!f) return '';
+    const moved = {}; (f.moves || []).forEach(m => { moved[m.ticker] = m; });
+    const nameOf = t => t === 'SMH' ? 'Semiconductor ETF (SMH)' : ((x.ideas || []).find(i => i.ticker === t) || {}).name || t;
+    const now = (rf && rf.now && rf.now.weights) || {};
+    const rows = (f.weights || []).slice().sort((a, b) => b.weight - a.weight).map(w => { const m = moved[w.ticker];
+      return `<tr><td><b>${esc(nameOf(w.ticker))}</b> <span class="tk">${esc(shortT(w.ticker))}</span><small>${esc(w.why || '')}</small></td>
+        <td class="r"><b>${w.weight}%</b>${m ? `<small>${m.from}% → ${m.to}%</small>` : ''}</td><td class="r">${now[w.ticker] != null ? now[w.ticker] + '%' : '—'}</td></tr>`; }).join('');
+    const outs = (f.moves || []).filter(m => !(f.weights || []).some(w => w.ticker === m.ticker));
+    const perf = rf && rf.days ? `<div class="stats i-stats"><div class="stat"><b>${pct(rf.ret)}</b><span>the fund since ${dShort(rf.start)}</span></div>
+        <div class="stat"><b>${pct(rf.benchRet)}</b><span>${esc(K.bench || 'SMH')} over the same days</span></div>
+        <div class="stat"><b>${pct(rf.worst)}</b><span>worst fall; ${esc(K.bench || 'SMH')}'s was ${pct(rf.benchWorst)}</span></div></div>`
+      : `<p class="muted">The fund is scored from the first close after ${fmtDate((rf && rf.targetFrom) || x.date)}; nothing is marked until then.</p>`;
+    return `<section class="dsec2" id="i-fund" aria-labelledby="i-fund-h"><div class="dwrap">
+      <div class="sec-h"><h2 id="i-fund-h">The fund, <span class="g">what to do now</span></h2><p>A paper fund in percentages. You turn the % into your own money in your portfolio dashboard.</p></div>
+      <p class="i-direction">${esc(f.direction)}</p>
+      <div class="i-table"><table class="rec"><thead><tr><th>Holding</th><th class="r">Target</th><th class="r">Now</th></tr></thead><tbody>${rows}
+        <tr><td><b>Cash</b>${f.cashWhy ? `<small>${esc(f.cashWhy)}</small>` : ''}</td><td class="r"><b>${f.cash}%</b>${moved.CASH ? `<small>${moved.CASH.from}% → ${moved.CASH.to}%</small>` : ''}</td><td class="r">${rf && rf.now && rf.now.cash != null ? rf.now.cash + '%' : '—'}</td></tr></tbody></table></div>
+      ${outs.filter(m => m.ticker !== 'CASH').length ? `<p class="muted">Sold out: ${outs.filter(m => m.ticker !== 'CASH').map(m => `${esc(nameOf(m.ticker))} (${m.from}% → 0%: ${esc(m.why)})`).join('; ')}.</p>` : ''}
+      ${perf}
+      ${rf && rf.leftOut && rf.leftOut.length ? `<p class="muted">Held as cash in the score (no daily closes on the sheet): ${rf.leftOut.map(esc).join(', ')}.</p>` : ''}
+    </div></section>`;
+  }
   function renderIssueD(el) {
     const x = K.issue, ideas = x.ideas || [], opps = x.opportunities || [], chain = x.chain || [];
     const hl = String(x.headline || ''), semi = hl.indexOf('; ');
@@ -2036,7 +2061,7 @@
     const glance = `<div class="wait-card i-glance"><h2>The list</h2><table><tbody>${ideas.map(i => { const q = (K.quotes || {})[i.ticker] || {};
       return `<tr><td><a href="#i-${esc(i.ticker)}" data-jumpi="${esc(i.ticker)}">${esc(i.name)}</a></td><td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict]}</span></td><td class="r"><b>${num(q.price)}</b><small>${esc(VERB_LONG[i.verdict] || '')} ${num(i.buyUpTo)}</small></td></tr>`; }).join('')}</tbody></table>
       <p class="muted">Last price from the Google Sheet, ${esc(fmtMYT(K.pricesAsOf))}. Research support, not advice.</p></div>`;
-    const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : 'Issue';
+    const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : x.kind === 'brief' ? 'Pre-open brief' : 'Issue';
     el.innerHTML = `<article class="dweek iweek">
       <section class="dhero canvasbg i-hero" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
@@ -2044,10 +2069,12 @@
           <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
-          <div class="actions"><a class="btn" href="#i-list">See each idea</a><a class="btn-2" href="#i-opps">Next opportunities</a></div>
+          <div class="actions">${x.fund ? '<a class="btn" href="#i-fund">The fund</a>' : ''}<a class="${x.fund ? 'btn-2' : 'btn'}" href="#i-list">See each idea</a><a class="btn-2" href="#i-opps">Next opportunities</a></div>
         </div>
         ${glance}
       </div></section>
+
+      ${fundSec(x, K.record)}
 
       <section class="dsec2" id="i-changed" aria-labelledby="i-ch-h"><div class="dwrap">
         <div class="sec-h"><h2 id="i-ch-h">What changed, <span class="g">this week</span></h2><p>Only what moved. A week with nothing new says so.</p></div>
