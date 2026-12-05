@@ -358,8 +358,11 @@ yet (Rule 9). Private: the tape is not in `desk-public.js` (Mike, 5 Dec 2026).
 ## Handover (desk work only)
 
 Dated status, the record, the checklist for the next issue and open
-issues live in the private `desk/store/HANDOVER.md`. Every desk routine reads
-it first. Ordinary coding sessions do not need it.
+issues live in the private `desk/store/HANDOVER.md`. Every desk routine, and
+any conversation with Mike about the desk, reads it first: its "Standing
+notes" section holds his preferences and decisions that a past agent kept in
+its own memory (moved there on 6 Dec 2026). Ordinary coding sessions do not
+need it.
 
 ## Desk files
 
