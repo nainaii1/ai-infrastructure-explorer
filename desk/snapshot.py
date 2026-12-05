@@ -203,6 +203,8 @@ def slim_desk(K):
                history={t: v[-SESSIONS:] for t, v in (K.get("history") or {}).items() if t in names},
                track=track, alerts=out_alerts, ta=None)
     out.pop("ta")
+    for k in ("scan", "moves", "weekly"):          # the page does not draw these yet (5 Dec 2026)
+        out.pop(k, None)
     brain = dict(out.get("brain") or {})
     if brain.get("setups"):
         st = dict(brain["setups"])
