@@ -238,58 +238,157 @@
   const SRC_WORD = { filing: 'Filing', company: 'Company release', press: 'Press', analyst: 'Analyst' };
   const srcIcon = t => `<svg class="ic src-ic" viewBox="0 0 24 24" aria-hidden="true">${SRC_ICON[t] || SRC_ICON.press}</svg>`;
 
+  // ---------- the chain as a mind map (6 Dec 2026) ----------
+  // Direction. Product: a research guide to the AI supply chain, read on a computer. Character: a researcher's
+  // wall chart, dense and exact, drawn in ink. World: the chain pinned up as one spine, the money at the top
+  // and the metal at the bottom, each layer's companies branching off it. Moments: a storyline lights up
+  // across the map; the panel reads a layer beside the map without leaving it. Signature: the blue selection
+  // box with square handles, only around the layer that is open. Every word comes from data.js.
+  let mmSel = null;      // what the panel reads: { kind: 'layer' | 'narr', id }, or null for the overview
+  let mmLit = '';        // the storyline lit on the map
+  let mmAnim = true;     // the map fills in and the branches draw once per visit
+  let mmRO = null;
+  const devLayers = d => d.companies.map(t => byTicker[t] && byTicker[t].layer).filter(Boolean);
+  function mmCo(c, on) {
+    const nn = news90(c.ticker);
+    return `<button class="mm-co ch-name${on ? '' : ' off'}" type="button" data-t="${esc(c.ticker)}" data-tip="${esc(c.what)}">${coTile(c)}<span class="mm-cn">${esc(c.name)}</span>${nn ? `<span class="mm-new" title="${nn} development${nn > 1 ? 's' : ''} logged in the last 90 days">${nn}</span>` : ''}</button>`;
+  }
+  const narrChip = n => `<button class="mm-lite" type="button" data-lite="${esc(n.id)}" aria-pressed="${mmLit === n.id}"><i class="s-dot s-${esc(n.status)}"></i>${esc(SHORTN[n.id] || n.title)}<small>${n.companies.filter(t => byTicker[t]).length}</small></button>`;
+  const devItem = d => `<li><button type="button" data-dev="${devs.indexOf(d)}"><time>${fmtDate(d.date)}</time><span>${esc(d.title)}</span><small>${srcIcon(d.sourceType)}${esc(SRC_WORD[d.sourceType] || 'Source')}${d.companies.length ? ' · ' + d.companies.map(t => byTicker[t]).filter(Boolean).slice(0, 4).map(c => esc(c.listed === false ? c.name : shortT(c.ticker))).join(', ') : ''}</small></button></li>`;
+
   function renderMap(q) {
-    const L = lensIndex();
-    const cos = l => D.companies.filter(c => c.layer === l.id && matches(c, q));
-    const layerNews = l => D.companies.filter(c => c.layer === l.id).reduce((s, c) => s + (L.news[c.ticker] || 0), 0);
-    let idx = 0;
-    const stack = q ? '' : `<figure class="g-stack" aria-label="The chain, from the labs at the top to power at the bottom">
-        <span class="gs-flow" aria-hidden="true"><i></i></span>
-        ${['demand', 'compute', 'supply'].map(st => `<div class="gs-stage"><span class="gs-lab">${STAGE_LINE[st][0]}</span>
-          ${D.layers.filter(l => l.stage === st).map(l => `<button class="slab st-${st}" type="button" data-layer="${esc(l.id)}" style="--i:${idx++}">
-            <span class="slab-art">${layerArt(l.id)}</span><span class="slab-t"><b>${esc(l.name)}</b><small>${esc(firstSentence(l.constraint))}</small></span>
-            <span class="slab-n" title="Companies on this layer in the guide">${cos(l).length}</span></button>`).join('')}</div>`).join('')}
-        <figcaption>Money flows down the chain; what is short flows back up as price. Tap a layer to read it.</figcaption></figure>`;
-    const latest = devs.filter(d => d.date <= today).slice(0, 3);
+    const cosOf = id => D.companies.filter(c => c.layer === id);
+    let n = 0;
+    const map = ['demand', 'compute', 'supply'].map(st => `<p class="mm-st"><span class="mm-st-in"><span class="stage-pill st-${st}">${STAGE_LINE[st][0]}</span>${esc(STAGE_LINE[st][1])}</span></p>
+      ${D.layers.filter(l => l.stage === st).map(l => {
+        const i = D.layers.indexOf(l), list = cosOf(l.id), half = Math.ceil(list.length / 2);
+        const side = arr => arr.map(c => mmCo(c, matches(c, q))).join('');
+        return `<div class="mm-row st-${st}" data-row="${esc(l.id)}" style="--i:${n++}">
+          <div class="mm-side mm-l">${side(list.slice(0, half))}</div>
+          <button class="mm-layer" type="button" data-layer="${esc(l.id)}" aria-label="${esc(l.name)}: ${esc(firstSentence(l.constraint))}. Open it in the panel.">
+            <i class="hd" aria-hidden="true"></i><i class="hd" aria-hidden="true"></i><i class="hd" aria-hidden="true"></i><i class="hd" aria-hidden="true"></i>
+            <span class="mm-art">${layerArt(l.id)}</span>
+            <span class="mm-lt"><small>${pad2(i + 1)}</small><b>${esc(l.name)}</b><em><i class="gc-dot short"></i>${esc(firstSentence(l.constraint))}</em></span>
+            <span class="mm-n" data-cnt="${list.length}" title="Companies on this layer">${list.length}</span></button>
+          <div class="mm-side mm-r">${side(list.slice(half))}</div></div>`;
+      }).join('')}`).join('');
+    const dek = q ? `Companies matching “${esc(q)}” stay in ink; the rest step back.`
+      : 'From the labs that pay for compute down to the power that runs it. Money flows down the spine; what is short flows back up as price.';
+    $('#map').innerHTML = `<div class="guide mm-page">
+      <header class="mm-top"><div class="dwrap">
+        <div class="mm-title"><h1>The chain</h1><p>${dek}</p></div>
+        <p class="mm-facts"><span>Updated ${fmtDate(D.meta.updated)}</span><span><b>${D.layers.length}</b> layers</span><span><b>${D.companies.length}</b> companies</span><span><b>${D.narratives.length}</b> storylines</span><span><b>${D.developments.length}</b> developments</span></p>
+      </div></header>
+      <div class="mm-bar"><div class="dwrap"><span class="mm-bar-l">Light up a storyline</span><div class="mm-lites">${D.narratives.map(narrChip).join('')}</div></div></div>
+      <div class="dwrap mm-grid">
+        <figure class="mm${mmAnim && !REDUCED ? ' anim' : ''}" id="mm" aria-label="The AI supply chain as a map: eleven layers on one spine, each with its companies">
+          <svg class="mm-wires" aria-hidden="true"></svg>${map}
+        </figure>
+        <aside class="mm-panel" id="mm-panel" aria-live="polite" aria-label="Reading panel"></aside>
+      </div></div>`;
+    mmLight(mmLit, true); mmPanel(false);
+    const box = $('#mm');
+    if (mmRO) mmRO.disconnect();
+    if ('ResizeObserver' in window) { mmRO = new ResizeObserver(() => mmWires()); mmRO.observe(box); }
+    mmWires();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => mmWires());
+    if (box.classList.contains('anim')) setTimeout(() => box.classList.remove('anim'), 2200);
+    mmAnim = false;
+  }
+  // The branches: one curve from each layer to each of its companies, plus the spine between layers. Drawn
+  // from the laid-out boxes, so they follow the page at any width (side by side, or stacked on a phone).
+  function mmWires() {
+    const box = $('#mm'), svg = box && box.querySelector('.mm-wires'); if (!svg) return;
+    const r0 = box.getBoundingClientRect(); if (!r0.width) return;
+    const rel = el => { const r = el.getBoundingClientRect(); return { l: r.left - r0.left, r: r.right - r0.left, t: r.top - r0.top, b: r.bottom - r0.top, cx: (r.left + r.right) / 2 - r0.left, cy: (r.top + r.bottom) / 2 - r0.top }; };
+    const f = v => v.toFixed(1), out = [];
+    const nodes = [...box.querySelectorAll('.mm-layer')].map(el => ({ id: el.dataset.layer, r: rel(el) }));
+    const stacked = window.matchMedia && matchMedia('(max-width: 719px)').matches;
+    nodes.forEach((nd, i) => {
+      if (i) {
+        const a = nodes[i - 1].r, b = nd.r, my = (a.b + b.t) / 2, ax = stacked ? a.l + 20 : a.cx, bx = stacked ? b.l + 20 : b.cx;
+        out.push(`<path class="mm-spine" pathLength="1" d="M${f(ax)} ${f(a.b)} C${f(ax)} ${f(my)} ${f(bx)} ${f(my)} ${f(bx)} ${f(b.t)}"/>`);
+        if (!stacked && b.t - a.b > 30) out.push(`<path class="mm-chev" d="M${f((ax + bx) / 2 - 4)} ${f(my - 2)} l4 4 l4 -4"/>`);
+      }
+      const stg = (byLayer[nd.id] || {}).stage || 'supply';
+      box.querySelectorAll(`.mm-row[data-row="${CSS.escape(nd.id)}"] .mm-co`).forEach(co => {
+        const c = rel(co), a = nd.r; let d;
+        if (c.t >= a.b - 1) {   // stacked under the layer (narrow screens): an elbow down its left edge
+          const x = a.l + 20, k = Math.min(10, (c.cy - a.b) / 2);
+          d = `M${f(x)} ${f(a.b)} L${f(x)} ${f(c.cy - k)} Q${f(x)} ${f(c.cy)} ${f(x + k)} ${f(c.cy)} L${f(c.l)} ${f(c.cy)}`;
+        } else {
+          const left = c.r <= a.l + 1, x1 = left ? a.l : a.r, x2 = left ? c.r : c.l, mx = (x1 + x2) / 2;
+          d = `M${f(x1)} ${f(a.cy)} C${f(mx)} ${f(a.cy)} ${f(mx)} ${f(c.cy)} ${f(x2)} ${f(c.cy)}`;
+        }
+        out.push(`<path class="mm-br b-${stg}${co.classList.contains('on') ? ' on' : ''}" pathLength="1" data-bt="${esc(co.dataset.t)}" d="${d}"/>`);
+      });
+    });
+    svg.setAttribute('viewBox', `0 0 ${f(r0.width)} ${f(r0.height)}`);
+    svg.setAttribute('width', f(r0.width)); svg.setAttribute('height', f(r0.height));
+    svg.innerHTML = out.join('');
+  }
+  // Light a storyline: its companies and their branches stay in ink, every other name steps back.
+  function mmLight(id, keep) {
+    mmLit = keep ? id : (id === mmLit ? '' : id);
+    const box = $('#mm'); if (!box) return;
+    const nr = byNarr[mmLit], set = new Set(nr ? nr.companies : []);
+    box.classList.toggle('lit', !!nr);
+    box.querySelectorAll('.mm-co').forEach(el => el.classList.toggle('on', set.has(el.dataset.t)));
+    box.querySelectorAll('.mm-br').forEach(el => el.classList.toggle('on', set.has(el.dataset.bt)));
+    box.querySelectorAll('.mm-layer').forEach(el => {
+      const cnt = el.querySelector('.mm-n'), k = D.companies.filter(c => c.layer === el.dataset.layer && set.has(c.ticker)).length;
+      el.classList.toggle('on', k > 0);
+      cnt.textContent = nr ? `${k}/${cnt.dataset.cnt}` : cnt.dataset.cnt;
+      cnt.title = nr ? `${k} of the ${cnt.dataset.cnt} companies here are in this storyline` : 'Companies on this layer';
+    });
+    document.querySelectorAll('[data-lite]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lite === mmLit));
+  }
+  function mmPanel(scroll) {
+    const p = $('#mm-panel'); if (!p) return;
+    document.querySelectorAll('.mm-layer').forEach(el => el.classList.toggle('is-open', !!mmSel && mmSel.kind === 'layer' && mmSel.id === el.dataset.layer));
+    const l = mmSel && mmSel.kind === 'layer' && byLayer[mmSel.id], nr = mmSel && mmSel.kind === 'narr' && byNarr[mmSel.id];
+    if (mmSel && !l && !nr) mmSel = null;
+    p.classList.toggle('open', !!mmSel);
+    p.innerHTML = l ? panelLayer(l) : nr ? panelNarr(nr) : panelHome();
+    if (scroll !== false) p.scrollTop = 0;
+  }
+  function panelLayer(l) {
+    const i = D.layers.indexOf(l), list = D.companies.filter(c => c.layer === l.id);
+    const ns = D.narratives.filter(n => n.companies.some(t => byTicker[t] && byTicker[t].layer === l.id));
+    const ld = devs.filter(d => d.date <= today && devLayers(d).includes(l.id)).slice(0, 4);
+    return `<div class="mp-head"><span class="mp-k">${pad2(i + 1)} of ${D.layers.length}</span><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span><button class="mp-x" type="button" data-mmclose aria-label="Close the panel">×</button></div>
+      <h2>${esc(l.name)}</h2>
+      <p class="mp-sum">${esc(l.summary)}</p>
+      <div class="mp-c"><h3><i class="gc-dot short"></i>What is short now</h3><p>${esc(l.constraint)}</p></div>
+      <div class="mp-c"><h3><i class="gc-dot watch"></i>What would change it</h3><p>${esc(l.watch)}</p></div>
+      <h3 class="mp-h">Who sits here <small>${list.length}</small></h3>
+      <div class="mp-cos">${list.map(c => `<button class="mp-co ch-name" type="button" data-t="${esc(c.ticker)}">${coTile(c)}<span class="mp-cb"><b>${esc(c.name)}</b><small>${c.listed === false ? 'Private' : esc(c.ticker)}, ${esc(c.hq)}</small><em>${esc(c.what)}</em></span><span class="co-x">${deskMark(c.ticker)}${news90(c.ticker) ? `<span class="co-news">${news90(c.ticker)} new</span>` : ''}</span></button>`).join('')}</div>
+      ${ns.length ? `<h3 class="mp-h">Storylines that run through it</h3><div class="mp-ns">${ns.map(narrChip).join('')}</div>` : ''}
+      ${ld.length ? `<h3 class="mp-h">Latest on this layer</h3><ul class="mp-devs">${ld.map(devItem).join('')}</ul>` : ''}`;
+  }
+  function panelNarr(n) {
+    const touched = n.companies.map(t => byTicker[t]).filter(Boolean);
+    const layers = D.layers.filter(l => touched.some(c => c.layer === l.id));
+    const ld = devs.filter(d => d.date <= today && d.narratives.includes(n.id)).slice(0, 4);
+    return `<div class="mp-head">${statusPill(n.status)}<span class="mp-k">Lit on the map</span><button class="mp-x" type="button" data-mmclose aria-label="Close the panel">×</button></div>
+      <h2>${esc(n.title)}</h2>
+      <p class="mp-sum">${esc(n.summary)}</p>
+      <div class="mp-c mp-case"><h3>The case</h3><p>${esc(n.case)}</p></div>
+      <div class="mp-c mp-counter"><h3>The counter</h3><p>${esc(n.counter)}</p></div>
+      <h3 class="mp-h">What would settle it</h3><ol class="mp-sign">${n.signposts.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      <h3 class="mp-h">Who it touches <small>${touched.length} on ${layers.length} layer${layers.length === 1 ? '' : 's'}</small></h3>
+      <div class="mp-touch">${layers.map(l => `<p><button type="button" class="mp-tl" data-layer="${esc(l.id)}">${esc(l.name)}</button>${touched.filter(c => c.layer === l.id).map(c => `<button class="gd-co ch-name" type="button" data-t="${esc(c.ticker)}">${esc(c.listed === false ? c.name : shortT(c.ticker))}</button>`).join('')}</p>`).join('')}</div>
+      ${ld.length ? `<h3 class="mp-h">Latest in this storyline</h3><ul class="mp-devs">${ld.map(devItem).join('')}</ul>` : ''}
+      <p class="mp-more"><a href="#n/${esc(n.id)}">The full storyline</a><button type="button" data-n="${esc(n.id)}">Every development</button></p>`;
+  }
+  function panelHome() {
+    const latest = devs.filter(d => d.date <= today).slice(0, 5);
     const note = window.DESK && DESK.memos && DESK.memos.length ? { date: DESK.memos[0].date, line: (DESK.memos[0].picture.now || [])[0] }
       : window.DESK_PUBLIC && DESK_PUBLIC.issues && DESK_PUBLIC.issues.length ? { date: DESK_PUBLIC.issues[0].date, line: (DESK_PUBLIC.issues[0].now || [])[0] } : null;
-    const hero = q ? `<section class="g-hero g-hero-s"><div class="dwrap"><p class="dateline">Searching the guide</p><h1>Companies matching “${esc(q)}”</h1></div></section>` : `
-      <section class="g-hero canvasbg"><div class="dwrap g-hero-in">
-        <div class="g-hero-text">
-          <p class="dateline">The guide, updated ${fmtDate(D.meta.updated)}</p>
-          <h1>The AI supply chain, <span class="g">from the money to the metal</span></h1>
-          <p class="lede">${D.layers.length} layers, from the labs that pay for compute down to the power that runs it. Each one says what is short right now, what would change it, and who sits on it.</p>
-          <dl class="g-facts"><div><dt>Layers</dt><dd>${D.layers.length}</dd></div><div><dt>Companies</dt><dd>${D.companies.length}</dd></div><div><dt>Storylines</dt><dd>${D.narratives.length}</dd></div><div><dt>Dated developments</dt><dd>${D.developments.length}</dd></div></dl>
-          <div class="actions"><button class="btn" type="button" data-layer="${esc(D.layers[0].id)}">Walk the chain</button><a class="btn-2" href="#narratives">Read the storylines</a></div>
-        </div>
-        ${stack}
-      </div></section>
-      <section class="g-new"><div class="dwrap">
-        <div class="g-new-h"><h2>What changed lately</h2><a class="a-more" href="#timeline">The full timeline</a></div>
-        <div class="g-new-grid">${latest.map(d => `<button class="g-card" type="button" data-dev="${devs.indexOf(d)}"><span class="g-card-top">${srcIcon(d.sourceType)}<span>${esc(SRC_WORD[d.sourceType] || 'Source')}, ${fmtDate(d.date)}</span></span><b>${esc(d.title)}</b><small>${d.companies.map(t => byTicker[t]).filter(Boolean).slice(0, 4).map(c => esc(c.listed === false ? c.name : shortT(c.ticker))).join(', ')}</small></button>`).join('')}</div>
-        ${note && note.line ? `<p class="g-note"><span>From the weekly note of ${fmtDate(note.date)}</span> ${lead(note.line)} <a class="a-more" href="#week">Read the note</a></p>` : ''}
-      </div></section>`;
-    const out = []; let lastStage = null, n = 0;
-    D.layers.forEach((l, i) => {
-      const list = cos(l);
-      if (q && !list.length) return;
-      if (!q && l.stage !== lastStage) {
-        lastStage = l.stage;
-        out.push(`<div class="g-stagebar"><div class="dwrap"><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span><h2>${STAGE_LINE[l.stage][1]}</h2><p>${D.layers.filter(x => x.stage === l.stage).map(x => esc(x.name)).join(', ')}</p></div></div>`);
-      }
-      n++;
-      const nn = layerNews(l);
-      out.push(`<section class="g-layer" id="layer-${esc(l.id)}" data-stage="${esc(l.stage)}"><div class="dwrap g-layer-in">
-        <aside class="g-l-side"><span class="g-l-num">${pad2(i + 1)}<small> of ${D.layers.length}</small></span><div class="g-l-art">${layerArt(l.id)}</div>
-          <p class="g-l-meta"><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span>${list.length} companies${nn ? `, ${nn} developments in 90 days` : ''}</p></aside>
-        <div class="g-l-main">
-          <h2>${esc(l.name)}</h2>
-          <p class="g-l-sum">${esc(l.summary)}</p>
-          <div class="g-call"><div class="g-c"><h3><i class="gc-dot short"></i>What is short now</h3><p>${esc(l.constraint)}</p></div><div class="g-c"><h3><i class="gc-dot watch"></i>What would change it</h3><p>${esc(l.watch)}</p></div></div>
-          <div class="co-list">${list.map(c => `<button class="co-row" type="button" data-t="${esc(c.ticker)}">${coTile(c)}<span class="co-n"><b>${esc(c.name)}</b><small>${c.listed === false ? 'Private' : esc(c.ticker)}, ${esc(c.hq)}</small></span><span class="co-what">${esc(c.what)}</span><span class="co-x">${deskMark(c.ticker)}${news90(c.ticker) ? `<span class="co-news">${news90(c.ticker)} new</span>` : ''}<svg class="ic co-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>`).join('')}</div>
-        </div></div></section>`);
-    });
-    $('#map').innerHTML = `<div class="guide">${hero}${out.join('') || '<p class="empty dwrap">No company matches.</p>'}</div>`;
+    return `<p class="mp-how">Click a layer to read it here, light a storyline to see who it touches, or click a company for its dossier.</p>
+      <h3 class="mp-h">What changed lately <a href="#timeline">Timeline</a></h3>
+      <ul class="mp-devs">${latest.map(devItem).join('')}</ul>
+      ${note && note.line ? `<div class="mp-note"><h3 class="mp-h">From the weekly note of ${fmtDate(note.date)}</h3><p>${lead(note.line)} <a href="#week">Read the note</a></p></div>` : ''}`;
   }
 
   // ---------- storylines ----------
@@ -2352,7 +2451,8 @@
     if (h.startsWith('n/')) { pendingNarr = decodeURIComponent(h.slice(2)); showView('narratives'); pendingNarr = ''; const el = $('#narr-' + CSS.escape(h.slice(2))); if (el) el.scrollIntoView({ block: 'start' }); return; }
     if (h.startsWith('timeline')) { tlNarr = h.includes('/') ? decodeURIComponent(h.split('/')[1]) : ''; showView('timeline'); return; }
     if (h === 'narratives') { showView('narratives'); return; }
-    if (h === 'map') { showView('map'); return; }
+    if (h === 'map') { mmSel = null; showView('map'); return; }
+    if (h.startsWith('map/')) { pendingLayer = decodeURIComponent(h.slice(4)); showView('map'); return; }
     if (h === 'book') { history.replaceState(null, '', '#signals'); showView('signals'); return; }   // My book became Signals on 5 Dec 2026
     if (DESK_VIEWS.includes(h)) { showView(h); return; }
     showView(HOME);   // '', '#desk' (old links) and anything unknown
@@ -2382,7 +2482,7 @@
     const lb = e.target.closest('[data-lens]');
     if (lb) { lens = lb.dataset.lens; try { localStorage.setItem('aie-lens', lens); } catch (err) { /* not remembered */ } render(); return; }
     const cell = e.target.closest('.cell[data-layer], .fnode[data-layer], button[data-layer]');
-    if (cell) { const el = $('#layer-' + CSS.escape(cell.dataset.layer)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (cell) { toLayer(cell.dataset.layer, cell.classList.contains('mm-layer')); return; }
     const fh = e.target.closest('.fold > h2, .fold > .cp-title');
     if (fh && !e.target.closest('button')) { const f = fh.parentElement; f.classList.toggle('open'); const h2 = f.querySelector('h2'); if (h2) h2.setAttribute('aria-expanded', f.classList.contains('open')); return; }
     const jump = e.target.closest('[data-jump]');
@@ -2395,7 +2495,7 @@
     const ql = e.target.closest('a[data-q]');
     if (ql) { $('#q').value = ql.dataset.q; }
     const ll = e.target.closest('a[data-layer]');
-    if (ll) { closeDrawer(true); setTimeout(() => { const el = $('#layer-' + CSS.escape(ll.dataset.layer)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0); }
+    if (ll) { e.preventDefault(); closeDrawer(true); toLayer(ll.dataset.layer); }
   });
   function flowCap(e) {
     const n = e.target.closest && e.target.closest('.fnode'), cap = $('#flow-cap'); if (!cap || !n) return;
@@ -2407,6 +2507,7 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('fnode')) { const el = $('#layer-' + CSS.escape(e.target.dataset.layer)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     if (e.key === 'Escape' && !$('#drawer').hidden) closeDrawer();
+    else if (e.key === 'Escape' && view === 'map' && mmSel) { mmSel = null; mmPanel(); history.replaceState(null, '', '#map'); }
     if (e.key === '/' && document.activeElement !== $('#q')) { e.preventDefault(); $('#q').focus(); }
   });
   $('#q').addEventListener('input', () => { if (view !== 'map' && view !== 'timeline') showView('map'); else render(); });
@@ -2458,7 +2559,30 @@
     secs.forEach(s => tocIO.observe(s));
   }
   let pendingLayer = '';
-  function toLayer(id) { const el = $('#layer-' + CSS.escape(id)); if (!el) return; el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  // Open a layer in the map's panel (from the map, the rail, a company dossier or a #map/<layer> link).
+  // A second click on the open layer closes it.
+  function toLayer(id, toggle) {
+    if (!byLayer[id]) return;
+    if (view !== 'map') { location.hash = 'map/' + encodeURIComponent(id); return; }
+    const same = mmSel && mmSel.kind === 'layer' && mmSel.id === id;
+    mmSel = toggle && same ? null : { kind: 'layer', id };
+    mmPanel();
+    history.replaceState(null, '', '#map' + (mmSel ? '/' + encodeURIComponent(id) : ''));
+    const el = document.querySelector(`.mm-layer[data-layer="${CSS.escape(id)}"]`);
+    if (mmSel && el) { const r = el.getBoundingClientRect(); if (r.top < 150 || r.bottom > innerHeight - 20) el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); }
+  }
+  // Storyline chips light the map and open the storyline in the panel; the panel's close returns to the overview.
+  document.addEventListener('click', e => {
+    const lt = e.target.closest('[data-lite]');
+    if (lt) {
+      mmLight(lt.dataset.lite);
+      mmSel = mmLit ? { kind: 'narr', id: mmLit } : (mmSel && mmSel.kind === 'narr' ? null : mmSel);
+      mmPanel(); mmWires();
+      if (mmSel && mmSel.kind === 'narr') history.replaceState(null, '', '#map');
+      return;
+    }
+    if (e.target.closest('[data-mmclose]')) { if (mmSel && mmSel.kind === 'narr') mmLight('', true); mmSel = null; mmPanel(); history.replaceState(null, '', '#map'); }
+  });
   // reading progress under the top bar
   const prog = $('#progress i');
   function onScrollProgress() { const h = document.documentElement.scrollHeight - innerHeight; prog.style.transform = `scaleX(${h > 0 ? Math.min(1, scrollY / h) : 0})`; }
