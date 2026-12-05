@@ -150,6 +150,8 @@
 
 ## Phase 4. Simple Case Health & Lightweight Bottleneck Shift Map
 
+> **Status, 6 Dec 2026: not built as written; covered by the 5 Dec lean desk.** Mike agreed. Case health lives in each idea of the weekly issue: `assumes` (what the price implies), `nextCheck` (a sourced good/bad threshold), `exitIf` / `exitBelow` (the walk-away), and 2-3 forecasts scored with a Brier score, which is stricter than a self-graded "holding" label. Hunt rows became the issue's `opportunities`, fed by `desk/scan.py`. The bottleneck map became the issue's `chain`: the scan rates 8 of 11 layers monthly from official Taiwan sales; the three blind layers (demand, neoclouds, equipment) are rated in monthly mode after each results season from primary sources (weekly-update step 5). No `assumptions`/`redLines` schema, no `bottleneck-map` skill, no `RULES3_FROM` gate, no new page strip. `signals.json` keeps `health: null` and `bottleneckMap: null`.
+
 **Goal:** Keep every tracked thesis honest with a few verifiable checkpoints, and run a quarterly primary-source scan to spot where hardware shortages are moving next.
 
 ### Work
@@ -177,6 +179,8 @@
 
 ## Phase 5. Crowding Warning Light (`desk/plan.py`)
 
+> **Status, 6 Dec 2026: built, in a different place.** The crowd read is `crowd()` in `desk/scan.py` (distinct roster accounts in 14 days against the 8 weeks before; quiet / building / crowded; marked not tested), copied into every idea and opportunity of the weekly issue. On 6 Dec 2026 `desk/build.py` began passing it to `signals.json` (`crowding`; renamed listings looked up under the SEC radar's name-checked symbol; `namesCounted: false` where only cashtags count). Not built: the bull-minus-bear board balance (the stance board was frozen on 5 Dec 2026). **Still to do, about 11 Mar 2027:** the walk-forward test in item 4 below, once 26 weeks of posts exist (the store starts 10 Sep 2026).
+
 **Goal:** Use the 11-analyst X roster for what it is best at — measuring when a trade is getting crowded.
 
 ### Work
@@ -198,7 +202,7 @@
 | **1** | Full portfolio separation + `signals.json` feed + housekeeping (`snapshot.py`, roster count) | Foundation; enables clean one-way handoff to portfolio dashboard |
 | **2** | SEC Dilution & Insider Radar (`desk/filings.py`) | Needs `SEC_CONTACT` email pasted in `desk/.env` (any email; no SEC account needed) |
 | **3** | Real Factory Numbers ("The Tape") | Propose Taiwan ~10–12 company panel for operator approval first |
-| **4** | Simple Case Health + Quarterly Bottleneck Shift Map | Date-gated in `build.py` so past memos stay valid |
-| **5** | Crowding Warning Light | Small addition to `plan.py` + `signals.json` + UI |
+| **4** | Simple Case Health + Quarterly Bottleneck Shift Map | Covered by the 5 Dec issue format (status note above, 6 Dec 2026) |
+| **5** | Crowding Warning Light | Built in `scan.py`, fed to `signals.json` 6 Dec 2026; the test waits for about 11 Mar 2027 |
 
 *(Avoid starting a heavy build session on Friday; weekly memo runs Saturday 13:30 MYT.)*

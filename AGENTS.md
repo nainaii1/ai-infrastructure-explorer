@@ -305,6 +305,14 @@ A lead is where to look, not a buy: it becomes an idea only with a valuation
 check, a price on the sheet and a blind second opinion. Information only, not
 tested yet (Rule 9). Private.
 
+Each desk name's crowd read also goes to `signals.json` (`crowding`, since
+6 Dec 2026). Whether "crowded" predicts worse returns against SMH is tested
+only once the post store holds 26 weeks (it starts 10 Sep 2026, so about
+11 Mar 2027): forward 20-session returns after crowded reads against all
+reads, walk-forward, in `desk/setups.py`. It becomes a rule only if it passes
+and Mike approves. This and the issue's own fields replaced Round 3's
+Phases 4 and 5 (`desk/ROUND3_PLAN.md`).
+
 ## The SEC radar (`desk/filings.py`, since 5 Dec 2026)
 
 Every collector run reads the free EDGAR feed
@@ -451,12 +459,19 @@ tickers        { "<TICKER>": {
                               lastInsiderBuy / lastInsiderSell: null | { date, who, role,
                                 sharesTraded, valueUSD, plan10b5, url },
                               late12m, insiderPending, note }   (SEC radar, since 5 Dec 2026)
-                   health: null, crowding: null   (later phases)
+                   health: null   (not built: the issue's nextCheck, exitIf and scored
+                     forecasts cover case health; Round 3 Phase 4, 6 Dec 2026)
+                   crowding: null | { read: quiet|building|crowded, accounts14, mentions14,
+                     before14 (mentions per 14 days in the 8 weeks before), new, symbol
+                     (the symbol counted: its own, or the US one the SEC radar matched),
+                     namesCounted (false: cashtags only), roster, asOf, tested: false }
+                     (the scan's crowd read, since 6 Dec 2026; null when the scan cannot
+                     count the name)
                } }
 tape           [{ series, label, group: korea|taiwan|memory, layer, period, date,
                   value, unit, yoy, mom, direction, low, high, source, checked }]
                  the newest reading of each series (since 5 Dec 2026; information only)
-bottleneckMap  null  (later phase)
+bottleneckMap  null  (not built: the issue's chain covers it; Round 3 Phase 4, 6 Dec 2026)
 fund           null | { from: issue date, direction, cash: %, weights: { "<TICKER>": % } }
                  the model fund's target weights (since 6 Dec 2026; % only, never an amount)
 notices        [{ date, ticker, kind, text }]   once-only notices, newest first

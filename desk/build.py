@@ -750,7 +750,38 @@ def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch,
 
 # ---------------------------------------------------------------- the one-way feed for the portfolio dashboard
 
-def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, fund=None):
+def crowding(tickers, sec_names=None):
+    """Each name's crowd read for signals.json, from desk/store/scan.json (desk/scan.py counts; build only reads).
+    A name is looked up under its own symbol and under the US symbol the SEC radar matched by company name
+    (a renamed listing, an ADR), and the busier read is kept. A name the scan can count but nobody mentioned
+    reads quiet with zeros; a name it cannot count (no cashtag form, no written-out name in scan.ALIASES) gets
+    None. namesCounted says whether written-out names counted too, or cashtags only (watchlist names stay out of
+    scan.ALIASES, a tracked file). Information only, not tested (Rule 9)."""
+    import scan
+    cr = (load_json(STORE / "scan.json", None) or {}).get("crowd") or {}
+    if not cr.get("asOf"):
+        return {}
+    rows = {r["ticker"]: r for r in cr.get("rows") or []}
+    out = {}
+    for t in tickers:
+        sec = ((sec_names or {}).get(t) or {}).get("secTicker")
+        syms = [t] + ([sec] if sec and sec != t else [])
+        seen = [s for s in syms if s in rows]
+        countable = [s for s in syms if s in scan.ALIASES or (scan.CASHTAG.fullmatch("$" + s) and s not in scan.NOT_TICKERS)]
+        if seen:
+            sym = max(seen, key=lambda s: (rows[s]["accounts14"], rows[s]["mentions14"]))
+            r = rows[sym]
+        elif countable:
+            sym, r = countable[0], {"read": "quiet", "accounts14": 0, "mentions14": 0, "before14": 0.0, "new": False}
+        else:
+            continue
+        out[t] = {"read": r["read"], "accounts14": r["accounts14"], "mentions14": r["mentions14"],
+                  "before14": r["before14"], "new": bool(r.get("new")), "symbol": sym, "namesCounted": sym in scan.ALIASES,
+                  "roster": cr.get("roster"), "asOf": cr["asOf"], "tested": False}
+    return out
+
+
+def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, fund=None, sec_names=None):
     """desk/store/signals.json: what the separate portfolio dashboard may read.
     Prices, lines, states and the memo's words only. The contract is in AGENTS.md."""
     import plan
@@ -759,6 +790,7 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, 
     rows = {r["ticker"]: r for r in think.get("plan") or []}
     memo_rows = {a["ticker"]: a for a in latest["accumulate"]}
     order = [r["ticker"] for r in think.get("plan") or []] + [t for t in memo_rows if t not in rows]
+    crowd = crowding(order, sec_names)
     tickers = {}
     for t in order:
         r, a, lv = rows.get(t) or {}, memo_rows.get(t) or {}, levels.get(t) or {}
@@ -783,7 +815,7 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, 
             "test": a.get("test"),
             "verdict": a.get("verdict"), "horizon": a.get("horizon"),
             "nextEvent": r.get("next") if r else plan._next_date(a or {"ticker": t}, calendar, today),
-            "health": None, "filings": (fil or {}).get(t), "crowding": None,
+            "health": None, "filings": (fil or {}).get(t), "crowding": crowd.get(t),
         }
     td = think.get("tide") or {}
     return {
@@ -919,7 +951,8 @@ def main():
     think, _ = brain(led, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if led else ({}, {})
     save_json(LEVELS, levels)
     fed = write_signals(signals_feed(led[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store),
-                                     next((x for x in reversed(issues) if x.get("fund")), None) if issues else None)) if led else "no memo yet"
+                                     next((x for x in reversed(issues) if x.get("fund")), None) if issues else None,
+                                     radar_store.get("names"))) if led else "no memo yet"
 
     hist = price_history(data)
     record = ledger.update(issues, events, hist, s_now) if issues else None

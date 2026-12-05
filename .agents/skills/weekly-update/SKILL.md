@@ -48,8 +48,9 @@ an exit. Forecasts are scored with a Brier score against their base rate.
 Saturday 13:30 MYT (scheduled). Skip only if a `weekly` or `monthly` issue
 is already dated this Friday or Saturday: run `python3 desk/build.py`, send a
 one-line note, stop. **Monthly mode** is the first Saturday of the month
-(date 1-7): step 4 for every idea and every watchlist name, plus the monthly
-box (step 6).
+(date 1-7): step 4 for every idea and every watchlist name, the three blind
+layers of the chain after a results season (step 5), plus the monthly box
+(step 6).
 
 ## 1. Gather
 
@@ -166,6 +167,25 @@ Override the rule only with a named official number, keeping `ruleTemp` (on
 5 Dec 2026 memory read "heating" on three-month blocks, while Nanya's
 month-to-month revenue had flattened and TrendForce saw NAND prices falling).
 A layer with no official monthly number says `unknown`.
+
+**The three blind layers** (demand, neoclouds, equipment) have no monthly
+table. In monthly mode, when a new quarter's results have come out since the
+last monthly issue, rate them from the companies' own releases, filings or
+calls (never a relay or an analyst's summary):
+
+- demand: the big cloud buyers' capital-spending guidance (Microsoft,
+  Alphabet, Amazon, Meta): raised against their last guidance is heating,
+  held is steady, cut is cooling.
+- neoclouds: contracted backlog or revenue guidance of the listed neoclouds
+  (CoreWeave and its peers), same test.
+- equipment: orders, backlog or guidance of the chip-tool makers (ASML
+  bookings, Applied Materials, Lam Research, KLA, Tokyo Electron), same test.
+
+Name the number and the quarter in `line` and link the source (the build
+refuses a rated row without one). Weekly issues copy the rating forward with
+its date ("as of Q4 results, <the release date>"); after 120 days it goes back to
+`unknown`. If the sources disagree or are not out, keep `unknown` and say
+why. This replaced Round 3's quarterly bottleneck map (6 Dec 2026).
 
 ## 6. Write `desk/memos/issues/<date>.json`
 
