@@ -6,7 +6,7 @@ window.DATA =
 {
   "meta": {
     "title": "AI Infrastructure Explorer",
-    "updated": "2026-11-28",
+    "updated": "2026-12-05",
     "disclaimer": "Research notes, not investment advice. Figures are as reported by the cited source on the stated date."
   },
 
@@ -275,7 +275,8 @@ window.DATA =
       "watch": "Named ASIC wins with volumes; NPO and CPO timing.",
       "facts": [
         {"text": "Google TPU ecosystem agreement reported with a $12.2bn warrant and about $120bn of potential revenue through 2033. Press characterisation: not found in an Alphabet or Marvell filing.", "asOf": "2026-08-19", "source": "https://x.com/aleabitoreddit/status/2091264273007960320"},
-        {"text": "SVP of optical engineering at Semicon Taiwan named Europe and Japan as laser sourcing geographies, and put near-packaged optics at late 2027 to 2028 with full co-packaged optics after that.", "asOf": "2026-09-02", "source": "https://x.com/aleabitoreddit/status/2095102771418845551"}
+        {"text": "SVP of optical engineering at Semicon Taiwan named Europe and Japan as laser sourcing geographies, and put near-packaged optics at late 2027 to 2028 with full co-packaged optics after that.", "asOf": "2026-09-02", "source": "https://x.com/aleabitoreddit/status/2095102771418845551"},
+        {"text": "Q3 fiscal 2027 (to 31 Oct 2026) revenue $3.155bn, up 52% on the year, with data centre revenue up 75%. Q4 guided to $3.900bn plus or minus 5%.", "asOf": "2026-12-01", "source": "https://investor.marvell.com/news-events/press-releases/detail/1045/marvell-technology-inc-reports-third-quarter-of-fiscal-year-2027-financial-results-and-provides-update-on-lumentum-transaction"}
       ]
     },
 
@@ -345,7 +346,8 @@ window.DATA =
       "bear": "If optics moves into the package on schedule, the copper runway shortens.",
       "watch": "AEC volumes and the NPO and CPO timeline.",
       "facts": [
-        {"text": "Fiscal Q1 2027 (to 1 Aug 2026) revenue $479.0m, up 114.7% on the year; non-GAAP gross margin 68.0%. Fiscal Q2 guided to $525-535m.", "asOf": "2026-09-01", "source": "https://www.sec.gov/Archives/edgar/data/1807794/000162828026059795/credoq12027ex-991.htm"}
+        {"text": "Fiscal Q1 2027 (to 1 Aug 2026) revenue $479.0m, up 114.7% on the year; non-GAAP gross margin 68.0%. Fiscal Q2 guided to $525-535m.", "asOf": "2026-09-01", "source": "https://www.sec.gov/Archives/edgar/data/1807794/000162828026059795/credoq12027ex-991.htm"},
+        {"text": "Fiscal Q2 2027 (to 31 Oct 2026) revenue $540.2m, up 101.5% on the year; non-GAAP gross margin 67.6%. Fiscal Q3 guided to $645-655m.", "asOf": "2026-12-01", "source": "https://www.sec.gov/Archives/edgar/data/0001807794/000162828026076473/credoq22027ex-991.htm"}
       ]
     },
 
@@ -796,6 +798,9 @@ window.DATA =
   ],
 
   "developments": [
+    {"date": "2026-12-04", "title": "NVIDIA delays its quarterly report and discloses material weaknesses in internal controls", "summary": "In a late-filing notice for the quarter to 25 Oct 2026, NVIDIA said the weaknesses are tied to the board's investigation of Jensen Huang: senior management did not report relationships as its conflict-of-interest policy requires and 'failed to set an appropriate tone at the top'. It is also re-evaluating certain shipments of controlled products in Taiwan. It says previously issued statements were not misstated and plans to file within the five-day extension.", "companies": ["NVDA"], "narratives": ["china"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm"},
+    {"date": "2026-12-01", "title": "Marvell guides Q4 revenue to $3.90bn, about 24% above Q3, and raises its fiscal 2028 outlook again", "summary": "Q3 revenue was a record $3.155bn, up 52%, with data centre up 75%. The CEO said AI bookings remain exceptionally strong. The all-stock Lumentum deal is on track: the S-4 was filed on 1 Dec and Marvell aims to close by the end of calendar 2027, subject to approvals. A second large connectivity house now plans to own lasers outright.", "companies": ["MRVL", "LITE", "COHR"], "narratives": ["custom-silicon", "laser-shortage"], "sourceType": "company", "source": "https://investor.marvell.com/news-events/press-releases/detail/1045/marvell-technology-inc-reports-third-quarter-of-fiscal-year-2027-financial-results-and-provides-update-on-lumentum-transaction"},
+    {"date": "2026-12-01", "title": "Credo revenue doubles to $540.2m and it guides the next quarter to $645-655m", "summary": "Fiscal Q2 revenue rose 101.5% on the year and 12.8% on the quarter, with a 67.6% non-GAAP gross margin. Copper and electrical interconnect inside the rack is still growing fast alongside optics, which argues against a quick end to copper.", "companies": ["CRDO"], "narratives": ["copper-to-optics"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/0001807794/000162828026076473/credoq22027ex-991.htm"},
     {"date": "2026-11-27", "title": "TrendForce: conventional DRAM price rises narrow through 2027 and contract prices fall from 1Q28 in its base case", "summary": "Consumer electronics makers cannot absorb more increases and Chinese cloud providers cut server DRAM demand in early 4Q26, which North American providers absorbed. In its bear case, with lower neocloud investment and wider export controls, prices turn down in 4Q27. The forecaster now dates the end of the DRAM squeeze instead of extending it.", "companies": ["MU", "000660.KS", "005930.KS"], "narratives": ["memory-squeeze", "china"], "sourceType": "press", "source": "https://www.trendforce.com/presscenter/news/20261127-13327.html"},
     {"date": "2026-11-25", "title": "TrendForce cuts its 2027 memory forecasts: NAND revenue to about $419.3bn, DRAM to $1.15tn", "summary": "Chinese cloud providers reduced their 2027 memory orders, so NAND is expected to enter a downward pricing cycle as supply grows. DRAM stays undersupplied, but quarterly price rises are set to moderate: the first big forecaster to say the memory squeeze is past its steepest point.", "companies": ["MU", "SNDK", "000660.KS", "005930.KS"], "narratives": ["memory-squeeze", "china"], "sourceType": "press", "source": "https://www.trendforce.com/presscenter/news/20261125-13321.html"},
     {"date": "2026-11-23", "title": "NVIDIA's board unanimously reinstates Jensen Huang as CEO, eleven days after he resigned", "summary": "The board said it had input from senior US government officials and is confident his return poses no national security risk; Harvey Jones stays as chair. The leadership question is settled, but the regulatory inquiries are not.", "companies": ["NVDA"], "narratives": ["china"], "sourceType": "company", "source": "https://nvidianews.nvidia.com/news/nvidia-board-reinstates-jensen-huang-as-president-ceo-and-board-director"},
