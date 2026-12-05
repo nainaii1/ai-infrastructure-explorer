@@ -55,8 +55,8 @@ study: warm paper and ink (Night mode keeps the same character), Newsreader head
 DM Sans and DM Mono, all built into `style.css`. Purple is the desk's own colour
 (its chip logo, its cursor, the live price, the product drawings); blue only marks
 selection; green and red only data. Five pages: **This week**, **Record**, **Signals**
-(private: the tide, what needs a look, the watchlist and every tracked name
-against its lines, in lanes; no money), **Workings** (the full memo, folded) and **Guide** (The chain,
+(private: the tide, what needs a look, the tape of official factory
+numbers, the watchlist and every tracked name against its lines, in lanes; no money), **Workings** (the full memo, folded) and **Guide** (The chain,
 Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 layers drawn as
 the real thing it makes or runs on). A menu bar runs across the top on a computer; a tab bar sits at
 the bottom on a phone. Search with ⌘K or `/`.
@@ -196,7 +196,7 @@ straight to `main` (no branch or PR for this repo). Read live numbers from
 
 | Job | When (MYT) | What |
 |---|---|---|
-| `com.aie.desk-collect` | 10:00 and 23:00 | `desk/collect.py`: analyst timelines via the free fxtwitter API, plus whatever Mike forwarded to the Telegram bot (subscriber posts, replies, screenshots). Price alerts run inside every pass (`desk/alerts.py` against `desk/store/levels.json`), then the SEC radar (`desk/filings.py`) |
+| `com.aie.desk-collect` | 10:00 and 23:00 | `desk/collect.py`: analyst timelines via the free fxtwitter API, plus whatever Mike forwarded to the Telegram bot (subscriber posts, replies, screenshots). Price alerts run inside every pass (`desk/alerts.py` against `desk/store/levels.json`), then the SEC radar (`desk/filings.py`), then the tape's Taiwan read (`desk/tape.py`, sends nothing) |
 | `com.aie.desk-preopen` | Mon-Fri 21:00 | Refreshes the latest prices (never a memo's dated snapshot), rebuilds `docs/desk.js`, sends any once-only notice (freeze, thaw, trigger, exit step, tradable setup). US prices are the last close |
 | `com.aie.desk-backup` | 23:30 | Pushes `desk/store/` and `desk/memos/` to the PRIVATE repo `nainaii1/ai-desk-private` |
 
@@ -235,6 +235,29 @@ name or moves a line. `python3 desk/filings.py --dry-run` tests without saving
 or sending; `--recent HOURS` and `--since DATE` print the log for the digest
 and the memo.
 
+## The tape (`desk/tape.py`, since 5 Dec 2026)
+
+Official factory numbers on the day they print, kept in the private
+`desk/store/tape.json` (`{approved, panel[], entries[], lastRun, problems, fails}`).
+Each entry is `{series, period, date, value, unit, yoy, mom, source, via}` plus,
+for price notes, `direction` (up|flat|down) and a signed `low`/`high` range;
+`checked` when an exchange feed confirmed it, `revised` keeps any old figure,
+`backfill` marks history pulled after the fact. `build.py` refuses a bad entry
+(ERROR): ISO date, numbers, a source URL, no duplicate.
+
+| Series | Source | Who logs it |
+|---|---|---|
+| `kr.chips.10d`, `kr.chips.20d`, `kr.chips.month` | Korea Customs Service / trade ministry, or Yonhap relaying them (11th, 21st, 1st) | the daily digest: `tape.py add` |
+| `tw.rev.<code>` (the panel, 12 names Mike approved 5 Dec 2026) | the exchange's monthly revenue table on `mopsov.twse.com.tw` (TWSE and TPEx; `-KY` names sit in the foreign table), checked by the TWSE and TPEx open-data feeds | the collector, every run |
+| `dram.contract`, `nand.contract` | TrendForce's own press notes only | the daily digest: `tape.py add` |
+
+Nothing is estimated: a figure not out yet is not written. A feed-checked
+month is final; a table that later differs is noted, not taken. The Taiwan
+hosts need Python's strict certificate rule relaxed (their certificates lack a
+Subject Key Identifier); verification stays on. Information only, not tested
+yet (Rule 9). Private: the tape is not in `desk-public.js` (Mike, 5 Dec 2026).
+`python3 desk/tape.py due | show --days N | check | taiwan | backfill`.
+
 ## Handover (desk work only)
 
 Dated status, zones, scorecard, the checklist for the next memo and open
@@ -255,6 +278,7 @@ desk/public.py        the public slice (whitelist + private-sentence cut) -> doc
 desk/send.py          sends a text file to Mike's Telegram
 desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
 desk/filings.py       SEC radar: share sales, insider trades, 5% holders, late notices -> desk/store/filings.json; Telegram once per filing over a line
+desk/tape.py          the tape: Korea chip exports, the Taiwan panel's monthly revenue, DRAM/NAND contract direction -> desk/store/tape.json
 desk/backup.py        nightly copy of store + memos to the private backup repo
 desk/plan.py          the brain: tide, freeze on a close below a break line, lanes, one decision row per name, notices, hedge chatter, roster health
 desk/setups.py        the trade brain: setup lab, order sheet (no sizes), paper record, fund lab
@@ -269,7 +293,8 @@ tickers only, no quantities, cost or ownership; each gets a memo row with
 action `track`, never scored; it replaced `holdings.json` on 5 Dec 2026),
 `book.json` (lanes, ticker aliases for the dashboard, standing level plans; no
 money), `signals.json` (the one-way feed, below), `filings.json` (the SEC
-radar: settings, the ticker -> CIK map, seen filings; private),
+radar: settings, the ticker -> CIK map, seen filings; private), `tape.json`
+(the tape: the Taiwan panel and every official reading; private),
 `calls.json` (the scorecard: opened and
 closed only by `build.py`, never by hand), `stances.json` (analyst track
 record, never by hand), `levels.json` (alert levels), `alerts.json` (every
@@ -314,7 +339,9 @@ tickers        { "<TICKER>": {
                               late12m, insiderPending, note }   (SEC radar, since 5 Dec 2026)
                    health: null, crowding: null   (later phases)
                } }
-tape           []    (later phase)
+tape           [{ series, label, group: korea|taiwan|memory, layer, period, date,
+                  value, unit, yoy, mom, direction, low, high, source, checked }]
+                 the newest reading of each series (since 5 Dec 2026; information only)
 bottleneckMap  null  (later phase)
 notices        [{ date, ticker, kind, text }]   once-only notices, newest first
 ```

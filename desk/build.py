@@ -29,8 +29,15 @@
    position or cost ever goes into the feed. Each name carries its SEC
    filings summary (desk/filings.py writes desk/store/filings.json; build only
    reads it), which also goes to the decision sheet and the Signals page.
-9. Writes docs/desk.js (window.DESK = {...}) so docs/index.html works from file://,
-   and docs/desk-public.js, the whitelisted public slice (desk/public.py).
+9. The tape (since 5 Dec 2026): official factory numbers in desk/store/tape.json
+   (Korea chip exports, the Taiwan panel's monthly revenue, DRAM/NAND contract
+   price direction), written only by desk/tape.py. Build validates every entry
+   (ISO date, numbers, a source URL; a bad entry is an ERROR) and passes the
+   newest reading of each series to signals.json and the series to desk.js.
+   Information only, not tested yet.
+10. Writes docs/desk.js (window.DESK = {...}) so docs/index.html works from file://,
+   and docs/desk-public.js, the whitelisted public slice (desk/public.py). The tape
+   stays private (Mike's choice, 5 Dec 2026).
 All steps are idempotent: running build twice changes nothing.
 """
 import glob
@@ -350,7 +357,11 @@ def score_analysts(log, roster, s_now):
             if ret is not None and bret is not None and r["stance"] != "mixed":
                 edge = round(ret - bret if r["stance"] == "bull" else bret - ret, 1)
                 scored.append(edge)
-            rows.append(dict(r, ret=ret, benchRet=bret, edge=edge))
+            row = dict(r, ret=ret, benchRet=bret, edge=edge)
+            adj = split_adj(r["ticker"], r.get("price"), r["since"], "9999-12-31")
+            if adj != r.get("price"):
+                row["priceAdj"] = round(adj, 4)    # in today's shares, for the page's charts
+            rows.append(row)
         rows.sort(key=lambda x: x["since"], reverse=True)
         out.append({"handle": h, "name": a.get("name"), "calls": len(rows), "scored": len(scored),
                     "avgEdge": round(sum(scored) / len(scored), 1) if scored else None,
@@ -530,7 +541,7 @@ def brain(memos, events, levels, calls, track, roster, s_now, data, book, watch,
 
 # ---------------------------------------------------------------- the one-way feed for the portfolio dashboard
 
-def signals_feed(latest, think, levels, s_now, watch, fil=None):
+def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None):
     """desk/store/signals.json: what the separate portfolio dashboard may read.
     Prices, lines, states and the memo's words only. The contract is in AGENTS.md."""
     import plan
@@ -568,7 +579,7 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None):
     return {
         "schemaVersion": SCHEMA, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "memoDate": latest["date"],
         "tide": {k: td.get(k) for k in ("state", "bench", "price", "asOf", "ma50", "ma200", "above50", "counted", "text", "rule")},
-        "tickers": tickers, "tape": [], "bottleneckMap": None,
+        "tickers": tickers, "tape": tape_rows or [], "bottleneckMap": None,
         "notices": [{"date": n.get("date"), "ticker": n.get("ticker"), "kind": n["key"].split("|")[0], "text": n.get("text")}
                     for n in think.get("notices") or []],
     }
@@ -608,8 +619,11 @@ def main():
     events, e2 = load_dir(EVENTS, validate_event)
     memos.sort(key=lambda m: m["date"], reverse=True)
     e3 = frozen_errors(memos, load_json(FROZEN, {})) if not e1 else []
-    if e1 or e2 or e3:
-        print("ERRORS:\n  " + "\n  ".join(e1 + e2 + e3))
+    import tape                                      # the tape (Phase 3): reads desk/store/tape.json only, no fetching
+    tape_store = load_json(tape.TAPE, {})
+    e4 = tape.problems(tape_store)
+    if e1 or e2 or e3 or e4:
+        print("ERRORS:\n  " + "\n  ".join(e1 + e2 + e3 + e4))
         return 1
     for m in memos:                                # old memos say "holding"; everything downstream says "track"
         for a in m["accumulate"]:
@@ -642,7 +656,7 @@ def main():
     filed = [x for x in radar.recent(week, radar_store) if x["notable"] or x["cls"] in ("holder", "late")] if radar_store.get("names") else None
     think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if memos else ({}, {})
     save_json(LEVELS, levels)
-    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch), fil)) if memos else "no memo yet"
+    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store))) if memos else "no memo yet"
 
     wanted = set(levels["levels"]) | {c["ticker"] for c in calls} | {r["ticker"] for r in log} | {BENCH, "QQQ"}
     quotes = {t: {"price": px(s_now, t), "currency": cur(s_now, t)} for t in sorted(wanted) if px(s_now, t) is not None}
@@ -655,7 +669,8 @@ def main():
             "brain": think,
             "alerts": load_json(ALERT_LOG, [])[-20:][::-1],
             "filings": {"names": fil, "lastRun": radar_store.get("lastRun"),
-                        "recent": radar.recent((radar.today_myt() - __import__("datetime").timedelta(days=14)).isoformat(), radar_store)}}
+                        "recent": radar.recent((radar.today_myt() - __import__("datetime").timedelta(days=14)).isoformat(), radar_store)},
+            "tape": tape.for_page(tape_store)}
     (SITE / "desk.js").write_text(
         "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"
         "window.DESK = " + json.dumps(desk, indent=1, ensure_ascii=False) + ";\n", encoding="utf-8")
@@ -679,7 +694,8 @@ def main():
     if fed.startswith("NOT"):
         print("ERRORS:\n  signals.json " + fed)
         return 1
-    print("signals.json {} ({} names)".format(fed, len(load_json(SIGNALS, {}).get("tickers", {}))))
+    print("signals.json {} ({} names, {} tape series)".format(fed, len(load_json(SIGNALS, {}).get("tickers", {})),
+                                                             len(load_json(SIGNALS, {}).get("tape") or [])))
     print("wrote desk.js and desk-public.js")
     return 0
 

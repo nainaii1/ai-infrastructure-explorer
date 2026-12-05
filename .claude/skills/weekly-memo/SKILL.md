@@ -94,7 +94,16 @@ from it into a tracked file.
   it. Information only, not tested yet (Rule 9): a filing never moves a line
   or freezes a name on its own; if one changes the case, say so in the thesis
   or `flags` with the link. Non-US lines show "not covered".
-- **Reading.** After the SEC block, `reading.md` has "On your names first": posts that name
+- **The tape (since 5 Dec 2026).** `reading.md` opens with the tape block
+  from `desk/tape.py`: official factory numbers printed in the window (Korea
+  chip exports, the Taiwan panel's monthly revenue with y/y and m/m,
+  TrendForce DRAM/NAND contract price direction) and what is not out yet.
+  Use them in `picture.now` and `picture.next` ahead of any analyst's relay
+  of the same number, and cite the source URL the tape gives. If a print is
+  missing that should be out, look it up and log it with `tape.py add` (see
+  the daily-digest routine) before writing. Information only, not tested yet:
+  a print never moves a line on its own.
+- **Reading.** After the tape and SEC blocks, `reading.md` has "On your names first": posts that name
   a watchlist, plan or hunt-list ticker. Read that block first, then the roster. Roles are in `desk/analysts.json`.
 - **Roster health** (first memo of each month): read `rosterHealth` in
   `desk/store/brain.json` and suggest one add or drop in `flags`, with the

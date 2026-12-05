@@ -81,6 +81,24 @@ def filings_block(since):
     return out
 
 
+def tape_block(since):
+    """Primary evidence first (since 5 Dec 2026): official factory numbers logged
+    by desk/tape.py in the window, and what is due but not out yet."""
+    try:
+        import tape
+        store = load_json(tape.TAPE, {})
+        rows = tape.recent(store, since[:10])
+        waiting = [r for r in tape.due(store) if r["status"] in ("not out yet", "late")]
+    except Exception as ex:                          # never block the reading on the tape
+        return ["\n## The tape since {}: not available ({})\n".format(since[:10], ex)]
+    out = ["\n## The tape since {} ({} print{}; official numbers, information only, not tested yet)\n".format(
+        since[:10], len(rows), "" if len(rows) == 1 else "s")]
+    out.extend("- " + tape.line(e, store) for e in rows[:40])
+    if waiting:
+        out.append("- Not out yet: " + "; ".join(r["label"] for r in waiting))
+    return out
+
+
 def fmt(p):
     who = "@{}".format(p.get("author") or "?")
     if p.get("repostedBy"):
@@ -136,6 +154,7 @@ def main():
 
     order = ["Forwarded to the bot"] + roster + sorted(k for k in groups if k not in roster and k != "Forwarded to the bot")
     out = ["# Posts since {} ({} to read; {} short replies and repeat reposts left out)\n".format(since, len(posts), dropped)]
+    out.extend(tape_block(since))
     out.extend(filings_block(since))
     first = [p for p in posts if not p.get("repostedBy") and not p.get("replyTo")
              and {x.upper() for x in CASHTAG.findall(p.get("text") or "")} & mine]

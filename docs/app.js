@@ -732,6 +732,64 @@
       ${filLine(r.ticker)}
     </a>`;
   }
+  // The tape (desk/tape.py, Phase 3, 5 Dec 2026): official factory numbers the day they print. Korea chip exports,
+  // the Taiwan panel's monthly revenue (exchange tables, checked by the exchanges' open-data feeds), DRAM and NAND
+  // contract price direction from TrendForce. Information only, not tested yet. Private: never on the public site.
+  const TP = (K && K.tape) || null;
+  function tpMonth(p) { return /^\d{4}-\d{2}$/.test(p || '') ? `${MONTHS[+p.slice(5, 7) - 1]} ${p.slice(0, 4)}` : /^\d{4}Q\d$/.test(p || '') ? `${p.slice(-1)}Q${p.slice(2, 4)}` : esc(p || ''); }
+  function tpVal(e) {
+    if (!e) return '—';
+    if (e.direction) {
+      const r = e.low != null && e.high != null ? [Math.abs(e.low), Math.abs(e.high)].sort((a, b) => a - b) : null;
+      const u = (e.unit || '').replace(/^%\s*/, '% ');
+      return `${e.direction === 'up' ? 'Rising' : e.direction === 'down' ? 'Falling' : 'Flat'}${r ? ` ${r[0] === r[1] ? r[0] : r[0] + '–' + r[1]}${u.startsWith('%') ? u : ' ' + u}` : ''}`;
+    }
+    if (e.value == null) return 'not given';
+    if (e.unit === 'NT$ m') return e.value >= 1000 ? `NT$${(e.value / 1000).toFixed(1)}bn` : `NT$${Math.round(e.value)}m`;
+    if (e.unit === 'US$ bn') return `US$${e.value.toFixed(2)}bn`;
+    return `${num(e.value)} ${esc(e.unit || '')}`;
+  }
+  function tpSpark(pts, w, h) {
+    const v = pts.map(p => p.value).filter(x => x != null);
+    if (v.length < 2) return '<span class="muted small">history builds monthly</span>';
+    const lo = Math.min(...v), hi = Math.max(...v), sx = (w - 6) / (v.length - 1), sy = hi > lo ? (h - 6) / (hi - lo) : 0;
+    const xy = v.map((x, i) => [3 + i * sx, h - 3 - (x - lo) * sy]);
+    const last = xy[xy.length - 1];
+    return `<svg class="tp-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Revenue, ${esc(tpMonth(pts[0].period))} to ${esc(tpMonth(pts[pts.length - 1].period))}"><title>${esc(tpMonth(pts[0].period))} to ${esc(tpMonth(pts[pts.length - 1].period))}: low ${esc(tpVal(Object.assign({}, pts[0], { value: lo })))}, high ${esc(tpVal(Object.assign({}, pts[0], { value: hi })))}</title><polyline points="${xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.4"/></svg>`;
+  }
+  function tapeSection() {
+    if (!TP || !TP.series) return '';
+    const S = Object.fromEntries(TP.series.map(s => [s.id, s]));
+    const lastOf = s => s && s.points.length ? s.points[s.points.length - 1] : null;
+    const wk3 = daysAgo(21);
+    const prints = [];
+    TP.series.forEach(s => s.points.forEach(p => { if (!p.backfill && (p.date || '') >= wk3) prints.push(Object.assign({ s }, p)); }));
+    prints.sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.s.id.localeCompare(b.s.id));
+    const who = s => s.group === 'taiwan' ? esc(s.short) : s.group === 'korea' ? `Korea chips, ${esc(s.short)}` : `${esc(s.short)} contract`;
+    const strip = prints.length ? `<ol class="tp-strip" aria-label="Newest prints">${prints.slice(0, 12).map(p => `<li><time>${esc(fmtDate(p.date).replace(/ \d{4}$/, ''))}</time><b>${who(p.s)}</b> <span>${tpMonth(p.period)}</span> <em>${tpVal(p)}</em>${p.yoy != null ? ` ${pct(p.yoy)}` : ''}</li>`).join('')}</ol>` : '<p class="muted small">No new print in the last three weeks.</p>';
+    const due = TP.due || [], waitKr = due.filter(d => d.agent && d.series.startsWith('kr.') && d.status !== 'in');
+    const kr = ['kr.chips.month', 'kr.chips.20d', 'kr.chips.10d'].map(id => S[id]).filter(Boolean);
+    const korea = `<div class="tp-box"><h4 class="sub">Korea chip exports</h4><ul class="tp-rows">${kr.map(s => { const e = lastOf(s); return `<li><span>${esc(s.short[0].toUpperCase() + s.short.slice(1))}</span>${e ? `<b>${tpVal(e)}</b><i class="tp-yoy">${e.yoy != null ? pct(e.yoy) + ' y/y' : 'y/y not printed'}</i><small class="tp-note">${tpMonth(e.period)} · ${esc(fmtDate(e.date))} · ${link(e.source, 'source')}${e.note ? ' · ' + esc(e.note) : ''}</small>` : '<small class="muted">not logged yet</small>'}</li>`; }).join('')}</ul>
+      <p class="small muted">${waitKr.length ? `Not out yet: ${waitKr.map(d => esc(d.label)).join('; ')}. ` : ''}Next print ${TP.next ? `${esc(fmtDate(TP.next.date))} (${esc(S[TP.next.series] ? S[TP.next.series].short : '')}, ${tpMonth(TP.next.period)})` : '—'}. Customs or the trade ministry, via Yonhap.</p></div>`;
+    const mem = ['dram.contract', 'nand.contract'].map(id => S[id]).filter(Boolean);
+    const memory = `<div class="tp-box"><h4 class="sub">Memory contract prices</h4><ul class="tp-rows">${mem.map(s => { const e = lastOf(s); return `<li><span>${esc(s.short)}</span>${e ? `<b class="${e.direction === 'up' ? 'up' : e.direction === 'down' ? 'dn' : ''}">${e.direction === 'up' ? '↑' : e.direction === 'down' ? '↓' : '→'} ${tpVal(e)}</b><i class="tp-yoy">${tpMonth(e.period)}</i><small class="tp-note">${esc(fmtDate(e.date))} · ${link(e.source, 'TrendForce')}${e.note ? ' · ' + esc(e.note) : ''}</small>` : '<small class="muted">no TrendForce note logged yet</small>'}</li>`; }).join('')}</ul>
+      <p class="small muted">Direction of the next quarter's contract prices, as TrendForce's public notes state it. A range shows only when the note gives one.</p></div>`;
+    const order = (D.layers || []).map(l => l.id);
+    const panel = (TP.panel || []).slice().sort((a, b) => order.indexOf(a.layer) - order.indexOf(b.layer));
+    const twDue = Object.fromEntries(due.filter(d => d.series.startsWith('tw.rev.')).map(d => [d.series, d]));
+    const tw = `<h4 class="sub">Taiwan panel: monthly revenue</h4>
+      <div class="scroll"><table class="tat tp-tw"><thead><tr><th>Company</th><th>Where on the chain</th><th>Latest month</th><th>Revenue</th><th>vs a year ago</th><th>vs last month</th><th>Two years</th></tr></thead><tbody>
+      ${panel.map(p => { const s = S['tw.rev.' + p.code] || { points: [] }, e = lastOf(s), d = twDue['tw.rev.' + p.code];
+        const wait = d && d.status !== 'in' ? `<small>${tpMonth(d.period)} ${d.status === 'late' ? 'late, not out yet' : 'not out yet'}</small>` : '';
+        return `<tr title="${esc(p.why)}"><td><b>${esc(p.name)}</b><small>${esc(p.code)} · ${esc(p.board === 'otc' ? 'TPEx' : 'TWSE')}</small></td><td>${esc(p.role)}<small>${esc((byLayer[p.layer] || {}).name || p.layer)}</small></td>
+          <td>${e ? `${tpMonth(e.period)}${e.checked ? ' <i class="tp-ok" title="Matches the exchange’s open-data feed">✓</i>' : ''}` : '—'}${wait}</td><td class="num">${e ? link(e.source, tpVal(e)).replace(' ↗', '') : '—'}</td><td class="num">${e ? pct(e.yoy) : '—'}</td><td class="num">${e ? pct(e.mom) : '—'}</td><td>${tpSpark(s.points.slice(-24), 120, 26)}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const probs = (TP.problems || []).filter(x => (x.at || '') >= daysAgo(2));
+    return `<section class="dsec cc-sec tp-sec" id="cc-tape"><h2>The tape</h2>
+      <p class="muted small">Official factory numbers the day they print, before anyone relays them. Information only, not tested yet: nothing here moves a line.</p>
+      ${strip}<div class="tp-grid">${korea}${memory}</div>${tw}
+      <p class="small muted">Taiwan: the exchange's monthly revenue table (TWSE, TPEx), read on every collector run; ✓ means the exchange's open-data feed shows the same figure. Revenue in New Taiwan dollars; hover a row for why the name is on the panel. Panel approved ${TP.approved ? esc(fmtDate(TP.approved)) : ''}.${TP.lastRun ? ` Last read ${esc(fmtMYT(TP.lastRun))}.` : ''}</p>
+      ${probs.length ? `<p class="small flag">Could not read: ${probs.map(x => esc(x.text)).join('; ')}. Nothing was estimated.</p>` : ''}</section>`;
+  }
   function commandCentre() {
     if (!B.plan) return '';
     const td = B.tide || {}, S = B.setups || {}, P = B.plan;
@@ -903,7 +961,7 @@
           <dt>Kills the idea</dt><dd>${esc(a.invalidation)}</dd>
           ${a.premortem ? `<dt>How it loses money</dt><dd class="premortem">${esc(a.premortem)}</dd>` : ''}
           ${a.test ? `<dt>${a.action === 'watch' ? 'Re-entry test' : 'What decides it'}</dt><dd>${esc(a.test.metric)}: ${esc(a.test.threshold)}${a.test.by ? ' · by ' + fmtDate(a.test.by) : ''} ${link(a.test.source, a.test.sourceName)}</dd>` : ''}
-          ${c ? `<dt>Scorecard</dt><dd>Opened ${fmtDate(c.opened)} at ${num(c.refPrice)} ${esc(c.currency || '')} · now ${num(c.lastPrice)} · ${pct(c.ret)} vs ${esc(K.bench)} ${pct(c.benchRet)}</dd>` : ''}
+          ${c ? `<dt>Scorecard</dt><dd>Opened ${fmtDate(c.opened)} at ${num(c.refAdj || c.refPrice)}${c.refAdj ? '<sup title="adjusted for a share split">s</sup>' : ''} ${esc(c.currency || '')} · now ${num(c.lastPrice)} · ${pct(c.ret)} vs ${esc(K.bench)} ${pct(c.benchRet)}</dd>` : ''}
         </dl>
         <div class="idea-foot">${(a.analysts || []).map(h => `<span class="who">@${esc(h)}</span>`).join('')}${(a.sources || []).map(u => link(u)).join(' ')}</div>
       </article>`;
@@ -1136,8 +1194,8 @@
     el.innerHTML = `<header class="pg-head"><p class="kicker">Private to you · prices ${esc(fmtMYT(K.pricesAsOf))}</p>
         <h1>Signals</h1>
         <p class="dek">The tide, what needs a look, and every name the desk tracks against its lines. No money here: sizing, cash and positions live in your portfolio dashboard, which reads this desk's signals feed.</p></header>
-      <nav class="dnav" aria-label="Signals sections">${[cc && ['cc-today', 'Today'], cc && ['cc-fund', 'Fund'], cc && ['cc-shots', 'Shots'], cc && ['cc-core', 'Core list'], cc && ['cc-trades', 'Quick trades'], ['d-cockpit', 'Every chart']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
-      ${cc ? `<div class="cc" id="d-command">${cc.bar}${cc.today}${cc.lanes}${cc.trades}</div>` : '<p class="muted">No signals yet: run desk/build.py.</p>'}
+      <nav class="dnav" aria-label="Signals sections">${[cc && ['cc-today', 'Today'], TP && ['cc-tape', 'The tape'], cc && ['cc-fund', 'Fund'], cc && ['cc-shots', 'Shots'], cc && ['cc-core', 'Core list'], cc && ['cc-trades', 'Quick trades'], ['d-cockpit', 'Every chart']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
+      ${cc ? `<div class="cc" id="d-command">${cc.bar}${cc.today}${tapeSection()}${cc.lanes}${cc.trades}</div>` : `<p class="muted">No signals yet: run desk/build.py.</p>${tapeSection()}`}
       ${cockpit(m)}`;
     motion(el);
   }
@@ -1487,9 +1545,9 @@
     return `<b>${esc(anName(h))}</b><div class="who">@${esc(h)}${role ? `, ${esc(role === 'sceptic' ? 'sceptic seat' : role)}` : ''}${v.doing ? `, this week: ${esc(v.doing)}` : ''}</div><div class="q">${esc(v.note || 'Nothing posted this week.')}</div>${v.conflict ? `<div class="meta">Discloses: ${esc(v.conflict)}</div>` : ''}`;
   }
   function stanceHTML(r, price, cur) {
-    const since = price != null && r.price ? (price / r.price - 1) * 100 : null;
+    const p0 = r.priceAdj || r.price, since = price != null && p0 ? (price / p0 - 1) * 100 : null;
     const right = since == null ? '' : r.stance === 'bull' ? (since >= 0 ? 'so far right' : 'so far wrong') : r.stance === 'bear' ? (since <= 0 ? 'so far right' : 'so far wrong') : '';
-    return `<b>${esc(anName(r.handle))}, ${esc(r.stance)}</b><div class="who">${dShort(r.since)} at ${num(r.price)} ${esc(cur || '')}</div><div class="q">${esc(r.note || '')}</div>${since != null ? `<div class="meta">Since then <span class="since">${since >= 0 ? '+' : '−'}${Math.abs(since).toFixed(1)}%</span>${right ? `, ${right}` : ''}</div>` : ''}`;
+    return `<b>${esc(anName(r.handle))}, ${esc(r.stance)}</b><div class="who">${dShort(r.since)} at ${num(p0)}${r.priceAdj ? '<sup title="adjusted for a share split">s</sup>' : ''} ${esc(cur || '')}</div><div class="q">${esc(r.note || '')}</div>${since != null ? `<div class="meta">Since then <span class="since">${since >= 0 ? '+' : '−'}${Math.abs(since).toFixed(1)}%</span>${right ? `, ${right}` : ''}</div>` : ''}`;
   }
   document.addEventListener('pointerover', e => {
     const c = e.target.closest && e.target.closest('.cur[data-h], .cur[data-r]'); if (!c) return;
@@ -1547,10 +1605,10 @@
     const c = STAGE.find(x => x.t === stageT), lv = c.lv, bars = closes(c.t, stageDays);
     if (bars.length < 5) { el.innerHTML = '<p class="muted">No price history for this name yet.</p>'; return; }
     const ts = bars.map(b => Date.parse(b[0])), vs = bars.map(b => b[1]), last = vs[vs.length - 1], t0 = ts[0], t1 = ts[ts.length - 1];
-    const rows = ((K && K.track) || []).flatMap(a => a.rows || []).filter(r => r.ticker === c.t && Date.parse(r.since) >= t0 && r.price);
+    const rows = ((K && K.track) || []).flatMap(a => a.rows || []).filter(r => r.ticker === c.t && Date.parse(r.since) >= t0 && r.price).map(r => Object.assign({}, r, { at: r.priceAdj || r.price }));
     const latestBy = Object.values(rows.reduce((a, r) => { if (!a[r.handle] || r.since > a[r.handle].since) a[r.handle] = r; return a; }, {}));
     const buy = lv.buyBelow, add = lv.addBelow != null ? lv.addBelow : buy, brk = lv.breakBelow;
-    let lo = Math.min(...vs, add != null ? add : Infinity, brk != null ? brk : Infinity, ...latestBy.map(r => r.price)), hi = Math.max(...vs, buy != null ? buy : -Infinity, ...latestBy.map(r => r.price));
+    let lo = Math.min(...vs, add != null ? add : Infinity, brk != null ? brk : Infinity, ...latestBy.map(r => r.at)), hi = Math.max(...vs, buy != null ? buy : -Infinity, ...latestBy.map(r => r.at));
     const pad = (hi - lo) * .1; lo -= pad; hi += pad * 1.4;
     const H = Math.round(Math.max(280, Math.min(430, W * .5))), L = 0, T = 18, B = 28;
     const tagList = [['buy', 'Buy', buy], ['add', 'Add', add], ['break', 'Break', brk]].filter((v, i, a) => v[2] != null && a.findIndex(z => z[2] === v[2]) === i).map(([k, w, v]) => ({ k, txt: `${w} ${num(v)}`, v })).concat([{ k: 'now', txt: num(last), v: last }]);
@@ -1569,7 +1627,7 @@
     const placed = tags.map(tg => ({ x: W - R + 6, y: tg.ly - 12, w: R, h: 24 }));
     const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const curs = latestBy.sort((a, b) => a.since < b.since ? -1 : 1).map(r => {
-      const px = x(Date.parse(r.since)), py = y(r.price), nm = anName(r.handle), w = narrow ? 0 : nm.length * 7 + 18, h = narrow ? 0 : 22;
+      const px = x(Date.parse(r.since)), py = y(r.at), nm = anName(r.handle), w = narrow ? 0 : nm.length * 7 + 18, h = narrow ? 0 : 22;
       const flip = px + 13 + w > W - R - 4; const box = { x: flip ? px - 9 - w : px + 13, y: py + 13, w, h };
       for (let k = 0; k < 8 && placed.some(p => hit(p, box)); k++) box.y += (k % 2 ? -1 : 1) * 26 * (k + 1);
       box.y = Math.max(T, Math.min(H - B - h, box.y)); placed.push(box);
@@ -1780,7 +1838,7 @@
       ${a ? `<p class="thesis">${esc(a.thesis)}</p>` : ''}
       ${lv ? (hasHist ? ladder(t, lv, lv.action || (a && a.action), { w: 520, h: 200, days: 190, labels: true, call: open }) : ladder(t, lv, lv.action || (a && a.action))) : ''}
       ${taBlock(t, true)}
-      ${calls.map(c => `<p class="db-call">Call opened ${fmtDate(c.opened)} at ${num(c.refPrice)} ${esc(c.currency || '')}${c.closed ? `, closed ${fmtDate(c.closed.date)} at ${num(c.closed.price)}` : `, now ${num(c.lastPrice)}`} · ${pct(c.ret)} vs ${esc(K.bench)} ${pct(c.benchRet)}</p>`).join('')}
+      ${calls.map(c => `<p class="db-call">Call opened ${fmtDate(c.opened)} at ${num(c.refAdj || c.refPrice)}${c.refAdj ? '<sup title="adjusted for a share split">s</sup>' : ''} ${esc(c.currency || '')}${c.closed ? `, closed ${fmtDate(c.closed.date)} at ${num(c.closed.price)}` : `, now ${num(c.lastPrice)}`} · ${pct(c.ret)} vs ${esc(K.bench)} ${pct(c.benchRet)}</p>`).join('')}
       ${a && a.test ? `<p class="db-call"><b>${a.action === 'watch' ? 'Re-entry test' : 'What decides it'}:</b> ${esc(a.test.metric)}: ${esc(a.test.threshold)} ${link(a.test.source, a.test.sourceName)}</p>` : ''}
       ${b ? `<div class="watch"><b>Desk read.</b> ${esc(b.read)}</div>` : ''}
       ${views.length ? `<div class="block"><h4>Analysts' live stances (${views.length})</h4><ul class="devlist">${views.map(r => `<li><a class="st ${esc(r.stance)}" href="${esc(r.url)}" target="_blank" rel="noopener">${STANCE[r.stance]}</a> <span class="who">@${esc(r.handle)}</span> ${esc(r.note)} <span class="muted small">since ${fmtDate(r.since)}${r.edge != null && r.stance !== 'mixed' ? ` · edge ${pct(r.edge)}` : ''}</span></li>`).join('')}</ul></div>` : ''}

@@ -177,6 +177,17 @@ Between memos the desk keeps working:
   not tested yet: it never moves a line. It needs one line in `desk/.env`:
   `SEC_CONTACT=` and an email (the SEC asks automated readers for a contact;
   no account needed).
+- **The tape (since 5 Dec 2026).** Official factory numbers the day they
+  print, before analysts relay them: South Korea's chip exports (first 10
+  days, first 20 days, full month), the monthly revenue of a fixed panel of
+  12 Taiwanese supply-chain companies (from foundry and packaging to servers,
+  optics, power and memory), and TrendForce's DRAM and NAND contract price
+  direction. The collector reads the Taiwan exchange's monthly revenue table
+  on its own every run, and the exchanges' official data feed checks each
+  number mid-month (a tick on the page means it matches). The daily digest
+  looks up Korea and TrendForce on their release days. Nothing is estimated:
+  a number that is not out yet says "not out yet". It shows on Signals as
+  "The tape", private only, information only, not tested yet.
 - **Positioning.** Each memo asks whether a move is positioning (fund flows,
   retail leverage, credit, a stretched chart) or fundamentals.
 - **Analyst track record.** Every bull or bear stance on the board is

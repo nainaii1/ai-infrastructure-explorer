@@ -30,6 +30,32 @@ Read `desk/store/reading.md` (open any screenshot files it lists), the latest
 `desk/analysts.json`. For SEC filings, run `python3 desk/filings.py --recent 13`
 (the collector logs them; information only, not tested yet).
 
+**The tape (data days, since 5 Dec 2026).** Run `python3 desk/tape.py due`. It
+says what official factory numbers should have printed by today:
+
+- **Korea chip exports** (full month on the 1st, first 10 days on the 11th,
+  first 20 days on the 21st, or the next working day). Find the release: Korea
+  Customs Service or the trade ministry, or Yonhap relaying it (Korea Times
+  and Korea Herald carry Yonhap). Log the chip (semiconductor) figure only,
+  exactly as printed:
+  `python3 desk/tape.py add --series kr.chips.10d --period YYYY-MM --value <US$ bn> --yoy <% as printed> --date <release day> --source <URL> --note "<what it covers>"`.
+  If the article prints no chip growth rate, leave `--yoy` out and say so in
+  `--note`; never work one out. If two outlets disagree, log the one you
+  cite and name the other in `--note`.
+- **TrendForce DRAM and NAND contract prices** (Monday mornings and month
+  turns). Look at trendforce.com/presscenter/news for a new note on contract
+  prices. Log it only from TrendForce's own page:
+  `python3 desk/tape.py add --series dram.contract --period 2027Q1 --direction up|flat|down [--low N --high N] --unit "% QoQ" --source <URL> --note "<the wording>"`.
+  Ranges are signed (a 0-5% fall is `--low -5 --high 0`). No range in the
+  note means no `--low`/`--high`.
+- **The Taiwan panel** is read by the collector on its own (the exchange's
+  monthly revenue table, checked against the exchanges' open-data feed).
+  Nothing to log by hand unless a reading is missing after the 10th and you
+  find the company's own release.
+
+A figure that is not out yet is not logged: write "not out yet". Then
+`python3 desk/tape.py show --days 1` for what printed in the window.
+
 **Morning run only (10:20):** the event check. For any `market.calendar` item
 with a `ticker` dated today or in the last 3 days and no file yet in
 `desk/memos/events/` for it on or after that date, run the `event-update` skill
@@ -48,6 +74,10 @@ page for whether the date is confirmed.
    with its link. A name that
    was already frozen or already in its zone yesterday is not news; leave it
    out. Add the TIDE line only if the tide changed. Nothing → "Nothing to do."
+   On a data day, one TAPE line goes here too: the new prints in a few
+   words (for example a Korea chip-export figure with its y/y, or how many of
+   the Taiwan panel are in for the month and the biggest surprise), or
+   "TAPE: <series> not out yet". Information only, not tested yet.
 2. **BY NAME** — the window's news grouped under the ticker it touches,
    watchlist names and shots first, then core list, then the fund ETFs. One line each,
    naming the analyst. A 13D/13G major-holder filing from the window goes here

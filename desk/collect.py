@@ -9,7 +9,9 @@
 
 After that, every run checks price alerts (desk/alerts.py) and the SEC radar
 (desk/filings.py: share sales, insider trades, late notices; it skips with a
-reminder until SEC_CONTACT is in desk/.env).
+reminder until SEC_CONTACT is in desk/.env), then reads the tape
+(desk/tape.py: the Taiwan panel's monthly revenue from the exchange's official
+table, checked against its open-data feed; sends nothing).
 
 Nothing is judged here. Posts land verbatim in desk/store/posts/; the memo run
 decides what matters. The collector starts, works, and exits: there is no
@@ -425,6 +427,12 @@ def main():
                 filings.run(tg=tg, state=state)
         except Exception as e:
             print("filings: FAILED ({})".format(e))
+    try:
+        import tape                         # official factory numbers: the Taiwan panel's monthly revenue (since 5 Dec 2026)
+        with stage_limit(STAGE_LIMIT, "the tape"):
+            problems.extend(tape.run(state=state))
+    except Exception as e:
+        print("tape: FAILED ({})".format(e))
 
     state["lastRun"] = now_iso()
     state["lastAdded"] = len(added)
