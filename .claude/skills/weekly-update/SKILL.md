@@ -117,10 +117,15 @@ covered" otherwise).
 **New names on the sheet.** Prices come only from the Google Sheet. A new
 idea needs a row on its main tab and a six-column block on `price_history`
 (the ticker in row 1 and
-`=GOOGLEFINANCE("EXCH:TICKER","all",TODAY()-380,TODAY(),"DAILY")` under it);
+`=GOOGLEFINANCE("EXCH:TICKER","all",TODAY()-1460,TODAY(),"DAILY")` under it,
+then a blank column; add columns at the end of the tab first if it is full);
 the Google Sheets connector can write both. Without daily closes the record
 prices it from weekly snapshots and marks it "approx". If GOOGLEFINANCE has
-no data for the listing, it stays an opportunity.
+no data for the listing, it stays an opportunity. Taiwan main-board names
+work as `TPE:<code>`; **TPEx names (`.TWO`) are not carried by
+GOOGLEFINANCE** (`TPEX:`, `TWO:` and `TPE:` all return #N/A, tested 5 Dec
+2026), so they cannot become ideas until the operator approves another price
+source.
 
 ## 4. The blind second opinion
 
