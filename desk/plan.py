@@ -94,6 +94,8 @@ def freeze_state(levels, data, prev):
                 out[t] = was                      # no fresh close: keep the state, never guess
             continue
         sw = swing(data[t]) or 0.04
+        if was and lv.get("breakBelow") is None:
+            continue                              # no break line any more (the issue format keeps one only by choice): no freeze
         if was:
             reclaimed = close > was["line"] * (1 + sw / 2)
             reargued = bool(lv.get("reargued")) and lv.get("source") != was.get("source")

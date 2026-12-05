@@ -1,0 +1,258 @@
+---
+name: weekly-update
+description: The Saturday update of the AI supply desk. Re-judge the list, look for new opportunities, write the weekly issue (desk/memos/issues/), refresh the record, the guide and the phone copy, and send a 3-line Telegram note. The first Saturday of each month adds a blind re-check of every idea. Use when the operator says "/weekly-update", "run the desk", "weekly update", "weekly memo", or when the scheduled weekly task fires.
+---
+
+# Weekly update (since 5 Dec 2026; replaced the weekly memo)
+
+**First, read `desk/store/HANDOVER.md`** (private status and open issues).
+
+The desk is the operator's personal AI analyst. He reads one page and a
+3-line note in 2-3 minutes; the work behind it is yours. The issue answers
+five questions: what is happening in the chain, where the next opportunities
+are, what to buy, hold, avoid or exit and why, what changed, and how good the
+record is. Research support, not advice. Work from the project root and run
+the commands yourself; he does not use a terminal.
+
+## What matters most
+
+1. **Discovery.** His first priority is finding new opportunities, not
+   re-reading the same names. Spend most of the run on step 3.
+2. **Never force a call.** No new opportunity, no change to the list: say so.
+   "No edge, the price looks fair" is a good answer.
+3. **What is priced.** Every idea says what today's price assumes, in
+   numbers. "It is cheap" is not a case: falling multiples at a peak were the
+   autumn's main mistake.
+4. **The X analysts are the retail narrative.** Use them for the crowd read
+   (quiet, building, crowded), early news and leads. A conclusion must stand
+   without anyone's reputation. "Crowded" is a caution, not a confirmation.
+5. **Official numbers first.** The tape, the Taiwan tables in the scan, SEC
+   filings and company releases come before anyone's relay of them.
+6. **No number without a source.** If you cannot read it in a source, it is
+   "not available".
+7. **Short and long are different.** A `short` idea needs a dated catalyst
+   and `until`, at most six months out. A `long` idea is 12-36 months.
+
+How the record scores (desk/ledger.py, never edited by hand): an idea opens
+the first issue that lists it and closes when an issue drops it, turns it the
+other way, or its `until` passes. Entry and exit are the first daily close
+AFTER the issue's date. Buy and hold earn the stock's move minus SMH's; avoid
+and exit earn SMH's move minus the stock's. Hold means "keep if owned, don't
+add", and it is scored like a buy: if a hold lags SMH, it should have been
+an exit. Forecasts are scored with a Brier score against their base rate.
+
+## 0. When
+
+Saturday 13:30 MYT (scheduled). Skip only if a `weekly` or `monthly` issue
+is already dated this Friday or Saturday: run `python3 desk/build.py`, send a
+one-line note, stop. **Monthly mode** is the first Saturday of the month
+(date 1-7): step 4 for every idea and every watchlist name, plus the monthly
+box (step 6).
+
+## 1. Gather
+
+```bash
+python3 desk/collect.py --skip-if-recent 60   # posts, the bot inbox, alerts, SEC radar, Taiwan panel
+python3 desk/prices.py                         # today's dated snapshot; prints any DATA CHECK line
+python3 desk/scan.py --brief --refresh         # discovery: Taiwan leads, layer temperatures, the crowd
+python3 desk/prep.py --since <last issue date> # the week's posts -> desk/store/reading.md
+python3 desk/tape.py show --days 8
+python3 desk/filings.py --recent 168
+python3 desk/build.py                          # prints the record line and any forecast past its date
+```
+
+Read the latest issue in `desk/memos/issues/`, any event files since it in
+`desk/memos/events/`, the scan brief, `reading.md` (tape and SEC blocks
+first; open any screenshot it lists), `desk/store/integrity.json` and the
+build's output. A `DATA CHECK SUSPECT` row means that price is wrong: do not
+use it, and say so in the note. `python3 desk/prices.py --moves <last
+snapshot date>` gives true weekly moves (the sheet's Chg1W column is wrong;
+never use it).
+
+## 2. Re-judge the list
+
+For every idea in the latest issue:
+
+- **Next check.** If its date has passed, read the named source and judge
+  the number against the threshold. Then set the next check.
+- **Exit if.** If it was hit, the verdict becomes exit (or avoid). Say so
+  plainly in `changed`.
+- **Forecasts.** Settle every forecast whose source has printed: add
+  `{"q": "<the question as written>", "outcome": true|false, "source": "<url>"}`
+  to `resolved`. Read the source; never settle from memory. A forecast never
+  changes once made.
+- **No line-chasing.** A verdict or `buyUpTo` changes only on a new sourced
+  fact about the business, never because the price moved. Say what changed
+  and link it in `changed`.
+- **Crowd.** Copy each name's read from `desk/store/scan.json` (crowd rows),
+  with `crowdWhy` (accounts and mentions). A name the analysts write out
+  instead of a cashtag needs an entry in `ALIASES` in `desk/scan.py`.
+
+Copy the `track` rows (watchlist names: levels and the operator's capped
+exits) unchanged, except in monthly mode. Never name a watchlist ticker in a
+tracked file or a commit message.
+
+## 3. Discover
+
+Work through, in order:
+
+1. The scan's **Taiwan leads** (large, fast and speeding up) and **early
+   reporters** (the month still filling in).
+2. **Layer temperatures**: a layer turning (heating to steady, steady to
+   cooling) is a reason to look at its leaders and its suppliers.
+3. The crowd: **building** and **NEW** names, and quiet names in heating
+   layers (not yet consensus).
+4. The analysts' posts: leads only.
+5. The guide's companies (`docs/data.js`).
+
+Pick at most 3 **opportunities**, and only names with official evidence. Each
+says what would make it a buy and when we will know. An opportunity becomes
+an **idea** only with all of: a price on the sheet (see "New names" below),
+sourced valuation numbers, the five-line case, 2-3 forecasts, and a blind
+second opinion (step 4). The operator may hold Taiwan, Korea, Hong Kong,
+Japan, Europe and US listings; size is not a reason to skip a name, but a
+small name needs its dilution checked (SEC radar for US filers; say "not
+covered" otherwise).
+
+**New names on the sheet.** Prices come only from the Google Sheet. A new
+idea needs a row on its main tab and a six-column block on `price_history`
+(the ticker in row 1 and
+`=GOOGLEFINANCE("EXCH:TICKER","all",TODAY()-380,TODAY(),"DAILY")` under it);
+the Google Sheets connector can write both. Without daily closes the record
+prices it from weekly snapshots and marks it "approx". If GOOGLEFINANCE has
+no data for the listing, it stays an opportunity.
+
+## 4. The blind second opinion
+
+When an idea opens, when one may close, and monthly for every idea and
+watchlist name: start one fresh agent per name with
+`.claude/skills/weekly-update/blind-recheck.md`, filled in. It writes
+`desk/store/recheck/<ticker>.json`. Then verify it before you use it:
+
+- prices, closes, highs and lows against `history.json`;
+- Taiwan revenue against the cached tables in `desk/store/scan/`;
+- insider trades against `filings.json`;
+- guidance and balance-sheet figures against the filing (`pdftotext` reads a
+  PDF that a web fetch cannot).
+
+Remove anything you cannot verify, and say so in the row's `secondOpinion`.
+Where your view and the second opinion differ, keep both: the row's verdict
+is yours, and `secondOpinion.verdict` is theirs.
+
+## 5. The chain
+
+One row per layer from the scan's layer temperatures: the rule's
+temperature, one line with the official number behind it, and its source URL.
+Override the rule only with a named official number, keeping `ruleTemp` (on
+5 Dec 2026 memory read "heating" on three-month blocks, while Nanya's
+month-to-month revenue had flattened and TrendForce saw NAND prices falling).
+A layer with no official monthly number says `unknown`.
+
+## 6. Write `desk/memos/issues/<date>.json`
+
+`desk/build.py` validates it (format 3). The 5 Dec 2026 issue is a full
+example.
+
+```json
+{
+  "version": 3, "kind": "weekly|monthly|update", "date": "YYYY-MM-DD",
+  "headline": "One sentence on the week.",
+  "chain": [{"layer": "memory", "temp": "heating|steady|cooling|unknown", "ruleTemp": "only when you override",
+             "line": "the number and what it means", "source": "https://..."}],
+  "opportunities": [{"name": "...", "ticker": "...", "layer": "...", "what": "what would make it a buy",
+                     "by": "YYYY-MM-DD", "check": "the data point", "crowd": "quiet|building|crowded",
+                     "sources": ["https://..."]}],
+  "ideas": [{
+    "ticker": "TICKER", "name": "Company", "currency": "USD", "layer": "foundry",
+    "verdict": "buy|hold|avoid|exit", "horizon": "long|short", "until": "YYYY-MM-DD (short only)",
+    "confidence": "low|medium|high",
+    "assumes": "what today's price implies, in numbers",
+    "think": "where we differ, and why",
+    "whyNow": "the catalyst and its date",
+    "exitIf": "the fact or price that ends it",
+    "nextCheck": {"date": "YYYY-MM-DD", "what": "...", "threshold": "good / bad", "source": "https://..."},
+    "buyUpTo": 0, "buyUpToLogic": "the valuation behind it, with the source",
+    "exitBelow": null,
+    "crowd": "quiet|building|crowded", "crowdWhy": "...",
+    "forecasts": [{"q": "...", "p": 0.6, "base": 0.4, "by": "YYYY-MM-DD", "source": "https://..."}],
+    "valuation": {"text": "...", "source": "https://..."},
+    "caseAgainst": "...", "plain": "two sentences for the operator",
+    "secondOpinion": {"date": "...", "verdict": "...", "how": "...", "file": "desk/store/recheck/..."},
+    "sources": ["https://..."]
+  }],
+  "track": ["the watchlist rows, copied"],
+  "calendar": [{"date": "YYYY-MM-DD", "ticker": "TICKER", "event": "...", "source": "https://..."}],
+  "forecasts": [], "resolved": [],
+  "changed": ["three to five lines: what changed and why, the one that matters first"]
+}
+```
+
+`buy` needs `buyUpTo`. `exitBelow` (optional) must sit under `buyUpTo`; a
+close under it freezes the name and alerts. A watchlist name that is also an
+idea carries the operator's capped exits as
+`"capped": {"exit1": n, "exit2": n, "buyBack": n}` and leaves the track list.
+Give every calendar item for a listed name its `ticker`; the daily check uses
+it. Hyperscaler results (MSFT, GOOGL, AMZN, META, ORCL) get a ticker too.
+
+**Monthly mode** adds `"monthly": {"rank": [ideas best to worst against SMH,
+one line each], "postMortems": [one line per idea closed this month: what we
+got right or wrong], "roster": "one add or drop suggestion with the numbers,
+or none"}` and the re-checked watchlist names: each either becomes an idea or
+stays a track row with fresh levels.
+
+## 7. Build and check
+
+```bash
+python3 desk/build.py     # must print no ERRORS; read the "record:" line and every WARNING
+```
+
+Open the page through the `explorer` preview server (`.claude/launch.json`,
+port 8791) and confirm the issue shows. Stop the server afterwards.
+
+## 8. The guide
+
+Add 0-3 of the week's biggest dated developments to `docs/data.js`, newest
+first, following the `log-development` rules (primary sources, no prices, no
+subscriber posts, never a watchlist ticker). A company joins the guide only by
+sitting on a constraint. Bump `meta.updated`; `python3 docs/check.py` must
+show 0 errors. A quiet week adds none.
+
+## 9. Telegram and the phone copy
+
+Write `desk/memos/issues/<date>-telegram.txt`, plain text, three lines (four
+in monthly mode), anything broken first:
+
+```
+DESK · <date>
+1. <the list in one line: BUY <name> up to <price> · HOLD <names> · EXIT <name>>
+2. <the change that matters, or "No change: <why>">
+3. Record: <n> ideas, <x> ahead of SMH, forecasts <a> of <b> right · Next: <date> <event>
+Phone: <url>
+```
+
+```bash
+python3 desk/send.py desk/memos/issues/<date>-telegram.txt
+python3 desk/snapshot.py      # writes desk/store/snapshot/desk.html (private)
+```
+
+Publish the snapshot to the SAME private artifact (the link in
+`desk/store/snapshot/artifact-url.txt`): `get_artifact` for its slug and live
+version, `list_files` for its path, then `publish_files` with that slug,
+`base_version`, the file as that path, and `label: "Issue <date>"`. Never
+publish it anywhere else or make it public. Without an artifact tool, say so
+in the note.
+
+## 10. Commit and push (public files only)
+
+Commit only `docs/data.js` and `docs/desk-public.js`, as `weekly: issue
+<date> guide and public note`, and push to `main`. First check `git diff
+--stat` lists nothing else, and grep both files for amounts, "zone" and the
+tickers in `desk/store/watchlist.json`: none may appear. What the public page
+shows is the operator's choice; widen `desk/public.py` only when he says so.
+
+## Rules
+
+- A claim from an analyst is a claim: say whose it is, or check it.
+- No money on the desk: no balance, position size, share count or cost.
+- Report failures at the top of the note: the collector down, a sheet price
+  failing a data check, a claim you could not check, a step skipped.

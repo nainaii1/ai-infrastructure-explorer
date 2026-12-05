@@ -46,11 +46,12 @@ import re
 import sys
 from pathlib import Path
 
-from common import (DESK, LATEST_PRICES, PRICES_DIR, ROOT, SIGNALS, SITE, STATE_FILE, STORE, load_json, now_iso,
+from common import (DESK, LATEST_PRICES, PRICES_DIR, ROOT, SIGNALS, SITE, SPLITS, STATE_FILE, STORE, load_json, now_iso,
                     save_json, watchlist)
 
 MEMOS = DESK / "memos"
 EVENTS = MEMOS / "events"
+ISSUES = MEMOS / "issues"        # the weekly issue, format 3 (since 5 Dec 2026); private like the memos
 CALLS = STORE / "calls.json"
 STANCE_LOG = STORE / "stances.json"
 LEVELS = STORE / "levels.json"
@@ -78,10 +79,9 @@ HUNT_CHECKS = ("constraint", "size", "inflection", "funding", "analyst", "missed
 FROZEN = STORE / "frozen.json"
 NOTICES = STORE / "notices.json"
 DECISION = STORE / "decision.txt"
-# Share splits: ticker -> [(first session on the new share count, new shares per old share)].
-# Reference prices recorded before a split are divided by the ratio when a return is worked
-# out, so the scorecard and track record compare like with like. The stored records stay as they were.
-SPLITS = {"SNDK": [("2026-11-20", 8.0)]}
+# Share splits live in common.SPLITS (prices.py and ledger.py read them too). Reference prices
+# recorded before a split are divided by the ratio when a return is worked out, so the scorecard
+# and track record compare like with like. The stored records stay as they were.
 
 
 # ---------------------------------------------------------------- validation
@@ -223,7 +223,169 @@ def validate_event(ev, name):
         e.append("{}: sources must be URLs".format(name))
     if "levels" in ev:
         e += validate_levels(ev["levels"], name)
+    e += _check_resolved(ev.get("resolved"), name)
     return e
+
+
+# ---------------------------------------------------------------- the weekly issue (format 3, since 5 Dec 2026)
+
+ISSUE_KINDS = {"weekly", "monthly", "update"}   # update: a mid-week copy of the list with one change (the daily check)
+VERDICT = {"buy", "hold", "avoid", "exit"}
+HORIZON = {"long", "short"}
+CROWD = {"quiet", "building", "crowded"}
+TEMP = {"heating", "steady", "cooling", "unknown"}
+ACTION_OF = {"buy": "accumulate", "hold": "accumulate", "avoid": "avoid", "exit": "trim"}   # the old words, for plan.py and the feed
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _check_forecasts(fs, made, where):
+    e = []
+    for f in fs or []:
+        q = (f.get("q") or "?")[:50]
+        if not f.get("q") or not _num(f.get("p")) or not 0 < f["p"] < 1:
+            e.append("{}: forecast {!r} needs q and a probability p strictly between 0 and 1".format(where, q))
+        if f.get("base") is not None and not (_num(f["base"]) and 0 <= f["base"] <= 1):
+            e.append("{}: forecast {!r} base rate must be between 0 and 1".format(where, q))
+        if not ISO.match(str(f.get("by") or "")) or (made and f["by"] <= made):
+            e.append("{}: forecast {!r} needs `by`, an ISO date after the issue".format(where, q))
+        if not _url(f.get("source")):
+            e.append("{}: forecast {!r} needs the source that will settle it".format(where, q))
+    return e
+
+
+def _check_resolved(rs, where):
+    e = []
+    for r in rs or []:
+        if not (r.get("id") or r.get("q")) or not isinstance(r.get("outcome"), bool) or not _url(r.get("source")):
+            e.append("{}: every resolved forecast needs id (or q), outcome true/false and a source URL".format(where))
+    return e
+
+
+def issue_levels(r):
+    """Alert lines for an idea: one valuation ceiling, an optional exit price,
+    and the operator's capped exits when the name is on the watchlist."""
+    if not _num(r.get("buyUpTo")):
+        return None
+    lv = {"currency": r.get("currency"), "buyBelow": r["buyUpTo"]}
+    if r.get("exitBelow") is not None:
+        lv["breakBelow"] = r["exitBelow"]
+    for k, v in (r.get("capped") or {}).items():
+        if k in ("exit1", "exit2", "buyBack") and v is not None:
+            lv[k] = v
+    return lv
+
+
+def validate_issue(x, name):
+    e = []
+    if x.get("version") != 3:
+        return ["{}: version must be 3".format(name)]
+    d, kind = x.get("date", ""), x.get("kind")
+    if not ISO.match(d) or not name.startswith(d):
+        e.append("{}: date must be ISO and the file named after it".format(name))
+    if kind not in ISSUE_KINDS:
+        e.append("{}: kind {!r} not in {}".format(name, kind, sorted(ISSUE_KINDS)))
+    if kind != "update":
+        if not x.get("headline"):
+            e.append("{}: headline missing (one sentence on the week)".format(name))
+        for c in x.get("chain") or []:
+            if not c.get("layer") or c.get("temp") not in TEMP or not c.get("line"):
+                e.append("{}: chain row {!r} needs layer, temp ({}) and a line".format(name, c.get("layer"), sorted(TEMP)))
+            elif c["temp"] != "unknown" and not _url(c.get("source")):
+                e.append("{}: chain {} needs the source of its number".format(name, c["layer"]))
+        if not isinstance(x.get("chain"), list) or not isinstance(x.get("opportunities"), list):
+            e.append("{}: chain and opportunities must be lists (empty is fine: never force one)".format(name))
+        if len(x.get("opportunities") or []) > 3:
+            e.append("{}: at most 3 opportunities".format(name))
+        for o in x.get("opportunities") or []:
+            if not (o.get("name") and o.get("what") and ISO.match(str(o.get("by") or "")) and o.get("sources")
+                    and all(_url(u) for u in o["sources"])):
+                e.append("{}: opportunity {!r} needs name, what (would make it a buy), by (ISO) and source URLs".format(name, o.get("name")))
+    if not isinstance(x.get("changed"), list) or not x["changed"]:
+        e.append("{}: changed must list what changed (one line each)".format(name))
+    if not isinstance(x.get("ideas"), list):
+        return e + ["{}: ideas must be a list".format(name)]
+    seen = set()
+    for r in x["ideas"]:
+        t = r.get("ticker", "?")
+        w = "{}: {}".format(name, t)
+        if t in seen:
+            e.append(w + " appears twice")
+        seen.add(t)
+        for k in ("name", "currency", "assumes", "think", "whyNow", "exitIf"):
+            if not r.get(k):
+                e.append("{} missing {}".format(w, k))
+        if r.get("verdict") not in VERDICT:
+            e.append("{} verdict {!r} not in {}".format(w, r.get("verdict"), sorted(VERDICT)))
+        if r.get("horizon") not in HORIZON:
+            e.append("{} horizon {!r} not in {}".format(w, r.get("horizon"), sorted(HORIZON)))
+        if r.get("confidence") not in CONF:
+            e.append("{} confidence {!r} not in {}".format(w, r.get("confidence"), sorted(CONF)))
+        if r.get("crowd") not in CROWD:
+            e.append("{} crowd {!r} not in {}".format(w, r.get("crowd"), sorted(CROWD)))
+        if r.get("horizon") == "short":
+            u = str(r.get("until") or "")
+            if not ISO.match(u) or u <= d or (ISO.match(d) and (__import__("datetime").date.fromisoformat(u)
+                                                               - __import__("datetime").date.fromisoformat(d)).days > 183):
+                e.append("{} is short-term and needs `until`, an ISO date within six months".format(w))
+        nc = r.get("nextCheck") or {}
+        if not (ISO.match(str(nc.get("date") or "")) and nc.get("what")):
+            e.append("{} needs nextCheck: date (ISO) and what".format(w))
+        if r.get("verdict") == "buy" and not _num(r.get("buyUpTo")):
+            e.append("{} is a buy and needs buyUpTo, the valuation ceiling".format(w))
+        if _num(r.get("buyUpTo")) and not r.get("buyUpToLogic"):
+            e.append("{} buyUpTo needs buyUpToLogic".format(w))
+        if r.get("exitBelow") is not None and not (_num(r.get("exitBelow")) and _num(r.get("buyUpTo")) and r["exitBelow"] < r["buyUpTo"]):
+            e.append("{} exitBelow must be a number below buyUpTo".format(w))
+        if r.get("capped") and not _num(r.get("buyUpTo")):
+            e.append("{} capped exits need a buyUpTo".format(w))
+        lv = issue_levels(r)
+        if lv:
+            e += validate_levels(lv, w)
+        if not r.get("sources") or not all(_url(u) for u in r["sources"]):
+            e.append("{} needs source URLs".format(w))
+        e += _check_forecasts(r.get("forecasts"), d, w)
+    for a in x.get("track") or []:
+        t = a.get("ticker", "?")
+        if t in seen:
+            e.append("{}: {} is both an idea and a track row; put its capped exits on the idea".format(name, t))
+        seen.add(t)
+        if a.get("action") != "track" or not a.get("name"):
+            e.append("{}: track row {} needs name and action 'track'".format(name, t))
+        if "levels" in a:
+            e += validate_levels(a["levels"], "{}: {}".format(name, t))
+    e += _check_forecasts(x.get("forecasts"), d, name)
+    e += _check_resolved(x.get("resolved"), name)
+    for c in x.get("calendar") or []:
+        if not ISO.match(c.get("date", "")) or not c.get("event") or not _url(c.get("source")):
+            e.append("{}: calendar item {!r} needs an ISO date, the event and a source".format(name, c.get("event")))
+    bad = money_keys(x)
+    if bad:
+        e.append("{}: money fields are not allowed on the desk: {}".format(name, ", ".join(bad[:5])))
+    return e
+
+
+def issue_as_memo(iss):
+    """The latest issue in the old memo shape, so levels, alerts, plan.py and the
+    signals feed keep working unchanged. Never saved; never validated as a memo."""
+    rows = []
+    for r in iss["ideas"]:
+        nc = r["nextCheck"]
+        row = {"ticker": r["ticker"], "name": r["name"], "action": ACTION_OF[r["verdict"]], "verdict": r["verdict"],
+               "horizon": r["horizon"], "sleeve": r.get("sleeve") or ("shot" if r["horizon"] == "short" else "core"),
+               "confidence": r["confidence"], "thesis": r["think"], "whyCheap": r["assumes"], "catalyst": r["whyNow"],
+               "invalidation": r["exitIf"], "zone": r.get("buyUpToLogic") or "", "crowd": r["crowd"], "sources": r["sources"],
+               "test": {"metric": nc["what"], "threshold": nc.get("threshold"), "sourceName": nc.get("sourceName"),
+                        "source": nc.get("source"), "by": nc["date"]}}
+        lv = issue_levels(r)
+        if lv:
+            row["levels"] = lv
+        rows.append(row)
+    rows += [dict(a) for a in iss.get("track") or []]
+    return {"date": iss["date"], "headline": iss.get("headline") or "", "accumulate": rows, "board": [], "voices": [], "hunt": [],
+            "market": {"calendar": iss.get("calendar") or []}, "picture": {}, "pushback": [], "flags": [], "issue": True}
 
 
 # ---------------------------------------------------------------- prices
@@ -349,6 +511,9 @@ def score_analysts(log, roster, s_now):
         h = a["handle"]
         rows, scored = [], []
         for r in [x for x in log if x["handle"] == h]:
+            if r.get("excluded"):                  # its price row failed a data check: listed, never scored
+                rows.append(dict(r, ret=None, benchRet=None, edge=None))
+                continue
             end = r["ended"]["price"] if r.get("ended") else px(s_now, r["ticker"])
             bend = r["ended"]["benchPrice"] if r.get("ended") else px(s_now, BENCH)
             start = split_adj(r["ticker"], r.get("price"), r["since"], r["ended"]["date"] if r.get("ended") else "9999-12-31")
@@ -380,7 +545,7 @@ def current_levels(latest, events, plans=None):
     for a in latest["accumulate"]:
         if a.get("levels"):
             lv[a["ticker"]] = dict(a["levels"], ticker=a["ticker"], name=a["name"], action=a["action"],
-                                   source="memo " + latest["date"], reargued=bool(a.get("reargued")))
+                                   source=("issue " if latest.get("issue") else "memo ") + latest["date"], reargued=bool(a.get("reargued")))
     for ev in sorted(events, key=lambda x: x["date"]):
         if ev["date"] >= latest["date"] and ev.get("levels"):
             base = lv.get(ev["ticker"], {"ticker": ev["ticker"], "name": ev["ticker"], "action": "watch"})
@@ -572,6 +737,7 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None):
             "thesis": a.get("thesis"),
             "invalidation": a.get("invalidation"),
             "test": a.get("test"),
+            "verdict": a.get("verdict"), "horizon": a.get("horizon"),
             "nextEvent": r.get("next") if r else plan._next_date(a or {"ticker": t}, calendar, today),
             "health": None, "filings": (fil or {}).get(t), "crowding": None,
         }
@@ -599,6 +765,43 @@ def write_signals(feed):
     return "written"
 
 
+def issue_changes(iss, record, events):
+    """The issue's own lines, then ideas the record opened or closed on its date, then events since."""
+    items = [{"kind": "issue", "text": t} for t in iss["changed"]]
+    for i in (record or {}).get("ideas", []):
+        if i["opened"] == iss["date"] and len(i["steps"]) == 1:
+            items.append({"kind": "open", "text": "Opened: {} ({}, {})".format(i["name"], i["verdict"], i["horizon"])})
+        if i.get("closedOn") == iss["date"]:
+            items.append({"kind": "close", "text": "Closed: {} ({})".format(i["name"], i["reason"])})
+    for ev in sorted(events, key=lambda x: x["date"]):
+        if ev["date"] >= iss["date"]:
+            items.append({"kind": "event", "text": "{} {}: {} ({})".format(ev["date"], ev["ticker"], ev["headline"], ev["verdict"])})
+    return items
+
+
+def scan_for_page():
+    """The discovery scan (desk/scan.py writes desk/store/scan.json; build only reads it)."""
+    sc = load_json(STORE / "scan.json", None)
+    if not sc:
+        return None
+    tw = sc.get("taiwan") or {}
+    return {"built": sc.get("built"), "months": tw.get("months"), "partial": tw.get("partial"), "layers": tw.get("layers"),
+            "industries": tw.get("industries"), "leads": (tw.get("leads") or [])[:25], "leadCount": len(tw.get("leads") or []),
+            "early": tw.get("early"), "memory": sc.get("memory"), "source": tw.get("source"),
+            "crowd": [r for r in (sc.get("crowd") or {}).get("rows", []) if r["read"] != "quiet"],
+            "crowdRule": (sc.get("crowd") or {}).get("rule")}
+
+
+def weekly_moves():
+    """True % moves between the two newest dated snapshots (split-adjusted, suspect rows left out)."""
+    import prices
+    files = sorted(p.stem for p in PRICES_DIR.glob("2*.json"))
+    if len(files) < 2:
+        return None
+    out, frm, to = prices.moves(files[-2], files[-1])
+    return {"from": frm, "to": to, "pct": out}
+
+
 # ---------------------------------------------------------------- main
 
 def load_dir(folder, check):
@@ -622,8 +825,10 @@ def main():
     import tape                                      # the tape (Phase 3): reads desk/store/tape.json only, no fetching
     tape_store = load_json(tape.TAPE, {})
     e4 = tape.problems(tape_store)
-    if e1 or e2 or e3 or e4:
-        print("ERRORS:\n  " + "\n  ".join(e1 + e2 + e3 + e4))
+    issues, e5 = load_dir(ISSUES, validate_issue)
+    issues.sort(key=lambda x: x["date"])
+    if e1 or e2 or e3 or e4 or e5:
+        print("ERRORS:\n  " + "\n  ".join(e1 + e2 + e3 + e4 + e5))
         return 1
     for m in memos:                                # old memos say "holding"; everything downstream says "track"
         for a in m["accumulate"]:
@@ -636,41 +841,60 @@ def main():
     s_now = newest()
     roster = load_json(DESK / "analysts.json", {"analysts": []})["analysts"]
 
+    import ledger
     calls = load_json(CALLS, [])
-    changes = update_calls(memos[0], calls) if memos else []
-    save_json(CALLS, calls)
-
-    log = update_stances(memos, load_json(STANCE_LOG, []))
-    save_json(STANCE_LOG, log)
+    if issues:                                     # the new record runs; the Sep-Dec one is frozen, once, at the 5 Dec snapshot
+        changes = []
+        log = load_json(STANCE_LOG, [])
+        if not load_json(ledger.LEDGER, {}).get("legacyFrozen"):
+            changes = ledger.freeze_legacy(calls, log, snap(ledger.FREEZE))
+            save_json(CALLS, calls)
+            save_json(STANCE_LOG, log)
+            ledger.note_frozen(ledger.FREEZE)
+    else:
+        changes = update_calls(memos[0], calls) if memos else []
+        save_json(CALLS, calls)
+        log = update_stances(memos, load_json(STANCE_LOG, []))
+        save_json(STANCE_LOG, log)
+    # what the levels, the brain and the feed read: the latest issue (in memo shape) when it is newer, else the latest memo
+    led = [issue_as_memo(issues[-1])] + memos if issues and (not memos or issues[-1]["date"] >= memos[0]["date"]) else memos
     board_handles = {r["handle"] for r in log}
     track = score_analysts(log, roster + [{"handle": h} for h in sorted(board_handles - {a["handle"] for a in roster})], s_now)
 
     book = load_json(STORE / "book.json", {})        # lanes, ticker aliases, standing plans: no money since 5 Dec 2026
     watch = watchlist()
-    levels = current_levels(memos[0], events, book.get("plans")) if memos else {"levels": {}}
+    levels = current_levels(led[0], events, book.get("plans")) if led else {"levels": {}}
     data = load_bars()
     import filings as radar                          # SEC radar (Phase 2): reads desk/store/filings.json only, no SEC calls
     radar_store = load_json(radar.FILINGS, {})
     fil = radar.summaries(radar_store)
     week = (radar.today_myt() - __import__("datetime").timedelta(days=7)).isoformat()
     filed = [x for x in radar.recent(week, radar_store) if x["notable"] or x["cls"] in ("holder", "late")] if radar_store.get("names") else None
-    think, _ = brain(memos, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if memos else ({}, {})
+    think, _ = brain(led, events, levels["levels"], calls, track, roster, s_now, data, book, watch, filed) if led else ({}, {})
     save_json(LEVELS, levels)
-    fed = write_signals(signals_feed(memos[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store))) if memos else "no memo yet"
+    fed = write_signals(signals_feed(led[0], think, levels["levels"], s_now, set(watch), fil, tape.latest(tape_store))) if led else "no memo yet"
 
-    wanted = set(levels["levels"]) | {c["ticker"] for c in calls} | {r["ticker"] for r in log} | {BENCH, "QQQ"}
+    hist = price_history(data)
+    record = ledger.update(issues, events, hist, s_now) if issues else None
+    wanted = set(levels["levels"]) | {c["ticker"] for c in calls} | {r["ticker"] for r in log} | {BENCH, "QQQ"} \
+        | {a["ticker"] for a in (led[0]["accumulate"] if led else [])}
     quotes = {t: {"price": px(s_now, t), "currency": cur(s_now, t)} for t in sorted(wanted) if px(s_now, t) is not None}
 
     state = load_json(STATE_FILE, {})
     desk = {"quotes": quotes, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "collectorLastRun": state.get("lastRun"),
             "analysts": roster, "memos": memos, "events": events, "calls": mark(calls, s_now), "bench": BENCH,
-            "changes": what_changed(memos, calls, events) if memos else [],
-            "track": track, "levels": levels["levels"], "exposures": load_json(STORE / "exposures.json", {}), "history": price_history(data), "ta": tested_levels(data),
+            "changes": issue_changes(issues[-1], record, events) if led and led[0].get("issue") else
+                       (what_changed(memos, calls, events) if memos else []),
+            "track": track, "levels": levels["levels"], "exposures": load_json(STORE / "exposures.json", {}), "history": hist, "ta": tested_levels(data),
             "brain": think,
             "alerts": load_json(ALERT_LOG, [])[-20:][::-1],
             "filings": {"names": fil, "lastRun": radar_store.get("lastRun"),
                         "recent": radar.recent((radar.today_myt() - __import__("datetime").timedelta(days=14)).isoformat(), radar_store)},
-            "tape": tape.for_page(tape_store)}
+            "tape": tape.for_page(tape_store),
+            "issue": issues[-1] if issues else None,
+            "weekly": next((x for x in reversed(issues) if x["kind"] != "update"), None),   # chain and opportunities live here
+            "issues": [{"date": x["date"], "kind": x["kind"], "headline": x.get("headline")} for x in issues][::-1],
+            "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
     (SITE / "desk.js").write_text(
         "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"
         "window.DESK = " + json.dumps(desk, indent=1, ensure_ascii=False) + ";\n", encoding="utf-8")
@@ -685,6 +909,16 @@ def main():
         len(log), len(levels["levels"])))
     for ch in changes:
         print("scorecard:", ch)
+    if record:
+        sm, fs, nv = record["summary"]["all"], record["forecastScore"], record["list"]
+        pend = [i["ticker"] for i in record["ideas"] if not i.get("entry") and not i.get("note")]
+        print("record: {} idea(s) open, {} closed; {} awaiting their first close; forecasts {} made, {} settled{}".format(
+            sm["open"], sm["closed"], len(pend), fs["made"], fs["resolved"],
+            "; list {:+.1f}% vs SMH {:+.1f}% (worst fall {}% vs {}%)".format(nv["ret"], nv["benchRet"], nv["worst"], nv["benchWorst"])
+            if nv.get("days") else ""))
+        due = [f for f in record["forecasts"] if f["outcome"] is None and f["by"] < __import__("datetime").date.today().isoformat()]
+        if due:
+            print("WARNING: {} forecast(s) past their date and not settled: {}".format(len(due), "; ".join(f["q"][:60] for f in due[:3])))
     unpriced = [c["ticker"] for c in calls if not c.get("closed") and c.get("refPrice") is None]
     if unpriced:
         print("WARNING: open calls with no price in the sheet:", ", ".join(unpriced))

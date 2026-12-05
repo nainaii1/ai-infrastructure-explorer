@@ -33,10 +33,21 @@ are relative to the project root.
 Find and time a few AI-infrastructure names that can multiply, without a bad
 run eating the money Mike lives on. Mike is the PM: the desk briefs and times;
 sizing, cash and positions live only in his separate portfolio dashboard (since
-5 Dec 2026), and Mike places the trades. It works in three lanes: a long-term
-ETF **fund**, **shots** (inflection names, where most watchlist names sit) and
-the **core list**. Judge every change by whether it helps decide what to buy,
-when, and when to stop.
+5 Dec 2026), and Mike places the trades. Judge every change by whether it
+helps decide what to buy, when, and when to stop.
+
+**The lean desk (5 Dec 2026).** Mike is a retail investor and the desk is his
+personal AI analyst. He reads one page and a 3-line note in 2-3 minutes a week,
+30-60 seconds on a day something material happens, 5-10 minutes on the first
+Saturday of the month. The weekly issue answers five questions: what is
+happening in the chain, where the next opportunities are, what to buy, hold,
+avoid or exit and why, what changed, and how good the record is. In his words:
+discovering new opportunities matters more than re-reading the same names;
+never force a call; keep the X analysts' insight (they show the retail
+narrative) without following their convictions; keep an honest record. Each
+idea is **long** (12-36 months) or **short** (weeks to 3 months, with an end
+date). The old lanes (fund, shots, core) live on only inside the adapter that
+feeds alerts and `signals.json`.
 
 ## What this is
 
@@ -46,9 +57,14 @@ One web page with two parts.
   hardware supply chain. `docs/data.js` is the curated product.
 - **The desk** (`desk/`): follows 11 X analysts (two sceptic seats,
   @FundaAI and @labubu_trader, and two macro seats, @GavinSBaker and
-  @citrini; the roster is `desk/analysts.json`), collects their posts twice a day (10:00 and 23:00 MYT), and turns
-  them into a weekly memo: the supply-chain picture now and next, an
-  accumulate list, the analyst bull/bear board, and a market wrap.
+  @citrini; the roster is `desk/analysts.json`), collects their posts twice a day (10:00 and 23:00 MYT),
+  reads the official numbers (Taiwan's monthly sales for the whole market,
+  Korea's chip exports, TrendForce, SEC filings) and writes a weekly
+  **issue** (`desk/memos/issues/`): the chain layer by layer, up to three
+  new opportunities, the list (buy, hold, avoid or exit, each with a
+  buy-up-to price, an exit trigger and a next check), what changed, and the
+  record. The weekly memos it replaced (`desk/memos/*.json`, to 5 Dec 2026)
+  stay readable.
 
 The page follows design D (1 Dec 2026), built from the house style's Nate Parrott
 study: warm paper and ink (Night mode keeps the same character), Newsreader heads,
@@ -61,11 +77,12 @@ Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 la
 the real thing it makes or runs on). A menu bar runs across the top on a computer; a tab bar sits at
 the bottom on a phone. Search with ⌘K or `/`.
 
-This week is a shared canvas: the analysts are named cursors gathered around what
-waits on you; a blue selection box with square handles marks that, and nothing else;
-each call opens on a field coloured by its state, its chart showing the analysts'
-cursors where they took a side, and a drawing of the thing the company makes. Then
-what changed, the record as ranked lists, a two-week calendar, and the case against.
+This week shows the newest issue (since 5 Dec 2026): the headline and the list
+at a glance, what changed, each idea on a field coloured by its verdict with its
+working in folds, the next opportunities, the chain layer by layer, the record and a
+two-week calendar. "Older memos" opens the design-D canvas of the old memos, marked
+as superseded. Record, Signals and Workings still read the old memos and the legacy
+scorecard until the page is rebuilt.
 The public site has no `desk.js`, so it shows a public This week and Record
 from `desk-public.js`, then the Guide.
 
@@ -105,13 +122,14 @@ desk/              the automation: plain Python, standard library only
   CLOUD_BRIEF.md   prompt for a hand-started cloud run (public: no data)
   launchd/         the three background jobs (installed copies live in
                    ~/Library/LaunchAgents)
-  memos/           weekly memos + events/ (private, gitignored)
+  memos/           issues/ (the weekly issue, since 5 Dec 2026), the old
+                   weekly memos, events/ (private, gitignored)
   store/           everything collected and computed (private, gitignored)
     HANDOVER.md    dated status: read it first for any desk work
     archive/       retired notes and the Nov 2026 cloud reports
   .env             TELEGRAM_BOT_TOKEN and SEC_CONTACT (never committed)
-.claude/skills/    the four routines, one SKILL.md each
-.agents/skills/    links to the same four routines, for Codex and Antigravity
+.claude/skills/    the three routines, one SKILL.md each
+.agents/skills/    links to the same three routines, for Codex and Antigravity
 ```
 
 ## Hard rules
@@ -131,7 +149,10 @@ desk/              the automation: plain Python, standard library only
    in the desk (dated memos). Never put a price into `data.js`.
 5. **Automation lives only in `desk/`, and stays small:** plain Python,
    standard library, no long-running process. No scoring of posting
-   frequency, no expert seats, no claims ledger, no extra pages.
+   frequency, no expert seats, no ledger of analysts' claims, no extra pages.
+   (The desk's own forecasts are scored in `desk/ledger.py`; the crowd read in
+   `desk/scan.py` counts who is talking about a name, not how often an
+   analyst posts.)
 6. **The repo is public (GitHub Pages).** Everything the desk collects or
    writes is gitignored: `desk/store/`, `desk/memos/`, `docs/desk.js`,
    `desk/.env`. The store holds the private watchlist (`watchlist.json`),
@@ -159,16 +180,32 @@ desk/              the automation: plain Python, standard library only
    tradable only when the lab says so (`desk/setups.py`: realistic entries, no
    look-ahead, judged against buying on any day). On 11 Nov 2026 no
    quick-trade setup passed and plain monthly buying beat both timing rules
-   for the fund. Say that plainly; never dress a line up as an edge.
+   for the fund. Say that plainly; never dress a line up as an edge. A
+   buy-up-to price is a valuation, not a timing signal: it carries its
+   valuation logic and its source.
 10. **Sizing lives outside the desk.** Since 5 Dec 2026 reserve, pots, risk
     per trade and position sizes live only in Mike's portfolio dashboard. The
-    desk gives levels, states and the plan's steps (first step only while the
-    tide is out); it never computes an amount. Research support, not advice.
-11. **Core-list calls are opt-in (since 5 Dec 2026).** A new `core` accumulate
-    row opens a scorecard call against SMH only with `"scorecard": true`, set
-    when Mike asks. Calls already open stay until the row leaves
-    `accumulate`. Fund and shot rows open calls as before. Never edit
-    `calls.json` or `stances.json` by hand.
+    desk gives verdicts, buy-up-to prices, exit triggers and alert levels; it
+    never computes an amount. Research support, not advice.
+11. **The record (since 5 Dec 2026).** `desk/ledger.py` rebuilds
+    `desk/store/ledger.json` from the issues on every build. An idea opens at
+    the first issue that lists it and is priced at the first close after that
+    date (a weekly snapshot, marked approx, only when the sheet has no daily
+    bars). It turns when an issue changes its verdict and closes when an issue
+    drops it, flips it to the other side, or its short-term `until` date
+    passes. Returns are measured against SMH (hold counts as long; avoid and
+    exit as short), split-safe, and summed by horizon; forecasts are scored
+    with a Brier score against their base rate. Names marked suspect in
+    `desk/store/integrity.json` are not scored. The September to December
+    scorecard (`calls.json`, `stances.json`) was frozen on 5 Dec 2026 as the
+    legacy record, losses included; nothing opens there any more. Never edit
+    `ledger.json`, `calls.json` or `stances.json` by hand, and never rewrite
+    an old issue to change the record.
+12. **Blind second opinion.** Every new idea, and every idea on the first
+    Saturday of the month, is re-checked by a fresh agent that sees only
+    prices, history, the tape, the SEC log and the web, never the desk's own
+    view (`.claude/skills/weekly-update/blind-recheck.md`). Check what it
+    claims against the sources before using it.
 
 ## Routines
 
@@ -178,10 +215,12 @@ files live in `.claude/skills/<name>/` and are linked from
 
 | Routine | When | What |
 |---|---|---|
-| `weekly-memo` | Saturday 13:30 MYT (scheduled; skipped if a memo was written Fri/Sat), or "run the desk" | Collect, price snapshot, read everything, check claims, write the memo (sleeves, break lines, upside and milestones on shots, voices, hunt list), update the scorecard, add 2-4 sourced guide developments, refresh `docs/desk-public.js`, commit and push those two files, send a Telegram summary led by the decision sheet |
-| `daily-digest` | 10:20 and 23:20 MYT daily, Saturday morning skipped (scheduled) | A 60-second Telegram digest of the last ~12h: action box, by name, bulls vs sceptics, next 7 days. The morning run triggers event updates |
-| `event-update` | The day after a calendar event for a listed name or a hyperscaler | A short sourced read: confirms, mixed or breaks the call, judged against the memo's named `test`; hyperscalers get a "capex read"; may reset alert levels |
+| `weekly-update` | Saturday 13:30 MYT (scheduled; skipped if a weekly issue is dated that Friday or Saturday), or "run the desk" | Gather, re-judge the list, spend most of the run on discovery (the scan, the analysts' new names), blind second opinion, write `desk/memos/issues/<date>.json`, build, 0-3 sourced guide developments, a 3-line Telegram note, the phone copy, commit and push only `docs/data.js` and `docs/desk-public.js`. The first Saturday of the month adds a blind re-check of every idea |
+| `daily-check` | 10:30 MYT Sunday to Friday (scheduled), or "anything I need to know" | Read everything new; log official numbers (the tape); write event reads for calendar items and next checks, settling forecasts; write an `update` issue if a verdict must change; Telegram only on one of six material triggers |
 | `log-development` | Mike shares a filing, release or post | One dated, sourced entry in `docs/data.js` |
+
+The old routines (`weekly-memo`, `daily-digest`, `event-update`) were retired
+on 5 Dec 2026 and are kept at git tag `v2-memo-archive`.
 
 **Session close.** When Mike says "close the session" or "update everything":
 add a dated entry to `desk/store/HANDOVER.md`, bring `README.md` (and this
@@ -203,16 +242,42 @@ straight to `main` (no branch or PR for this repo). Read live numbers from
 Install or reload a job:
 `cp desk/launchd/<job>.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/<job>.plist`.
 
-**AI runs.** The digest and the weekly memo are scheduled in the agent app
-(today: Claude desktop scheduled tasks `ai-desk-daily-digest` and
-`ai-desk-weekly-memo`). Each run opens this folder, reads this file and
-follows its routine.
+**AI runs.** The daily check and the weekly update are scheduled in the agent
+app (today: Claude desktop scheduled tasks `ai-desk-daily-digest`, titled "AI
+desk: daily check", and `ai-desk-weekly-memo`, titled "AI desk: weekly
+update"; the ids kept their old names). Each run opens this folder, reads this
+file and follows its routine.
+
+## The discovery scan (`desk/scan.py`, since 5 Dec 2026)
+
+Once a week (`python3 desk/scan.py --brief --refresh`) the scan reads the
+exchange's monthly revenue table for every Taiwan-listed electronics and power
+company (TWSE and TPEx, both tables, `mopsov.twse.com.tw`), cached in
+`desk/store/scan/`, and writes `desk/store/scan.json`:
+
+- **Layers:** a fixed basket of Taiwan suppliers per chain layer (codes
+  checked against their Chinese names). A layer is heating when its median
+  three-month growth beats the three months before by 5% or more (growth
+  compared as multiples), cooling when it trails by 5% or more or the newest
+  month is not up on the year. Demand, neoclouds and equipment have no basket
+  ("No read").
+- **Leads:** companies with at least NT$300m a month now and NT$100m a year
+  earlier, three-month growth of 30% or more (each month capped at +200% for
+  ranking) and a speed-up of 10 points or more. Complete months only (a month
+  counts from the 11th of the next); early reporters are listed apart.
+- **Crowd read:** cashtags and a short name map counted in the analysts'
+  posts, last 14 days against the 8 weeks before: crowded (5+ accounts),
+  building (2+ accounts and well above the earlier rate), quiet.
+
+A lead is where to look, not a buy: it becomes an idea only with a valuation
+check, a price on the sheet and a blind second opinion. Information only, not
+tested yet (Rule 9). Private.
 
 ## The SEC radar (`desk/filings.py`, since 5 Dec 2026)
 
 Every collector run reads the free EDGAR feed
 (`data.sec.gov/submissions/CIK##########.json`, never `efts.sec.gov`) for each
-US-filing name the desk follows (watchlist, memo rows, hunt list) and logs new
+US-filing name the desk follows (watchlist, issue ideas and track rows, hunt list) and logs new
 filings. It names itself with `SEC_CONTACT` from `desk/.env` (the SEC asks
 automated readers for a contact; without it the run skips with a one-line
 reminder). Each desk ticker is matched to its SEC filer by ticker, then by the
@@ -224,7 +289,7 @@ another ticker. Non-US lines and funds are marked "not covered".
 |---|---|---|
 | Share sale | S-1, S-3, S-3ASR, F-1, F-3, F-3ASR, 424B1-424B5, 424B7, FWP, 8-K item 3.02 | Telegram once. A 424B/FWP cover is opened: plain debt is logged only; shares, convertibles and unclear covers alert |
 | Insider | Form 4 codes P and S only, Form 144 | Telegram at USD 250k+ sale or 100k+ buy (`settings.sellUSD`, `buyUSD`). Unreadable: "not read", never guessed |
-| Major holder | 13D, 13G and amendments | the next daily digest |
+| Major holder | 13D, 13G and amendments | the next daily check |
 | Late | NT 10-Q, NT 10-K, NT 20-F | Telegram once |
 | Periodic | 8-K item 2.02, 10-Q, 10-K, 20-F, 40-F, 6-K | logged only |
 
@@ -232,8 +297,8 @@ The first sight of a name backfills 12 months silently; documents are opened
 up to 80 a run (90-second budget), newest first, so a backfill finishes over a
 few runs. Information only, not tested yet (Rule 9): a filing never freezes a
 name or moves a line. `python3 desk/filings.py --dry-run` tests without saving
-or sending; `--recent HOURS` and `--since DATE` print the log for the digest
-and the memo.
+or sending; `--recent HOURS` and `--since DATE` print the log for the daily check
+and the weekly update.
 
 ## The tape (`desk/tape.py`, since 5 Dec 2026)
 
@@ -247,9 +312,9 @@ for price notes, `direction` (up|flat|down) and a signed `low`/`high` range;
 
 | Series | Source | Who logs it |
 |---|---|---|
-| `kr.chips.10d`, `kr.chips.20d`, `kr.chips.month` | Korea Customs Service / trade ministry, or Yonhap relaying them (11th, 21st, 1st) | the daily digest: `tape.py add` |
+| `kr.chips.10d`, `kr.chips.20d`, `kr.chips.month` | Korea Customs Service / trade ministry, or Yonhap relaying them (11th, 21st, 1st) | the daily check: `tape.py add` |
 | `tw.rev.<code>` (the panel, 12 names Mike approved 5 Dec 2026) | the exchange's monthly revenue table on `mopsov.twse.com.tw` (TWSE and TPEx; `-KY` names sit in the foreign table), checked by the TWSE and TPEx open-data feeds | the collector, every run |
-| `dram.contract`, `nand.contract` | TrendForce's own press notes only | the daily digest: `tape.py add` |
+| `dram.contract`, `nand.contract` | TrendForce's own press notes only | the daily check: `tape.py add` |
 
 Nothing is estimated: a figure not out yet is not written. A feed-checked
 month is final; a table that later differs is noted, not taken. The Taiwan
@@ -260,7 +325,7 @@ yet (Rule 9). Private: the tape is not in `desk-public.js` (Mike, 5 Dec 2026).
 
 ## Handover (desk work only)
 
-Dated status, zones, scorecard, the checklist for the next memo and open
+Dated status, the record, the checklist for the next issue and open
 issues live in the private `desk/store/HANDOVER.md`. Every desk routine reads
 it first. Ordinary coding sessions do not need it.
 
@@ -273,10 +338,12 @@ desk/prices.py        price snapshot from the Google Sheet -> desk/store/prices/
 desk/support.py       chart floors from the sheet's price_history tab (gid 175825543) for support-based levels
 desk/ta.py            back-tests every moving average and floor on that history -> desk/store/ta.json (build.py runs it)
 desk/prep.py          bundles a window of posts -> desk/store/reading.md
-desk/build.py         validates memos, keeps the scorecard, writes docs/desk.js and docs/desk-public.js
+desk/build.py         validates issues, memos and events, rebuilds the record, writes docs/desk.js and docs/desk-public.js
+desk/ledger.py        the record: replays the issues into ideas and forecasts, prices them against SMH -> desk/store/ledger.json
+desk/scan.py          the discovery scan: Taiwan's whole-market monthly sales, layer temperatures, leads, the crowd read -> desk/store/scan.json
 desk/public.py        the public slice (whitelist + private-sentence cut) -> docs/desk-public.js
 desk/send.py          sends a text file to Mike's Telegram
-desk/alerts.py        zone alerts: price vs the memo's levels, Telegram on a zone change
+desk/alerts.py        zone alerts: price vs the issue's levels, Telegram on a zone change
 desk/filings.py       SEC radar: share sales, insider trades, 5% holders, late notices -> desk/store/filings.json; Telegram once per filing over a line
 desk/tape.py          the tape: Korea chip exports, the Taiwan panel's monthly revenue, DRAM/NAND contract direction -> desk/store/tape.json
 desk/backup.py        nightly copy of store + memos to the private backup repo
@@ -288,6 +355,11 @@ desk/common.py        shared plumbing: paths (ROOT, SITE = docs/, DESK, STORE), 
 desk/CLOUD_BRIEF.md   prompt for a hand-started cloud run
 ```
 
+In `desk/memos/` (all private): `issues/<date>.json` (the weekly issue, format
+3, and `update` issues between Saturdays; `<date>-telegram.txt` beside them),
+`events/<date>-<ticker>.json` (event reads, with any forecasts they settle),
+and the old weekly memos `<date>.json` (to 5 Dec 2026).
+
 In `desk/store/` (all private): `watchlist.json` (`{"since", "tickers"}`:
 tickers only, no quantities, cost or ownership; each gets a memo row with
 action `track`, never scored; it replaced `holdings.json` on 5 Dec 2026),
@@ -295,9 +367,13 @@ action `track`, never scored; it replaced `holdings.json` on 5 Dec 2026),
 money), `signals.json` (the one-way feed, below), `filings.json` (the SEC
 radar: settings, the ticker -> CIK map, seen filings; private), `tape.json`
 (the tape: the Taiwan panel and every official reading; private),
-`calls.json` (the scorecard: opened and
-closed only by `build.py`, never by hand), `stances.json` (analyst track
-record, never by hand), `levels.json` (alert levels), `alerts.json` (every
+`ledger.json` (the record since 5 Dec 2026: written only by `ledger.py`),
+`integrity.json` (price checks: names marked suspect are not scored; `prices.py
+--check` and `--clear`), `scan.json` and `scan/` (the discovery scan and its
+cached tables), `recheck/` (the blind second opinions), `daily.txt` (the
+daily check's note), `calls.json` and `stances.json` (the legacy scorecard and
+analyst record, frozen on 5 Dec 2026; the old copies are in
+`archive/pre-freeze-2026-12-05/`), `levels.json` (alert levels), `alerts.json` (every
 alert sent), `history.json` (daily closes for the charts), `posts/`,
 `prices/`, and the files `build.py` writes: `brain.json`, `decision.txt`,
 `frozen.json`, `notices.json`, `setups.json`, `trades.json`, `ta.json`,
@@ -321,13 +397,15 @@ tide           { state: in|turning|out, bench: "SMH", price, asOf, ma50, ma200,
                  above50, counted, text, rule }
 tickers        { "<TICKER>": {
                    name, action: accumulate|watch|trim|avoid|track,
+                   verdict: buy|hold|avoid|exit|null, horizon: long|short|null
+                     (from the issue, since 5 Dec 2026; null on a track row),
                    sleeve: fund|shot|core, onWatchlist: bool,
                    state: frozen|exit2|exit1|trigger|add|buy|wait|above|trim|watch|noprice,
                    stateText, price, priceFrom, currency, distBuyPct (% above the buy line),
                    frozen: null | { since, close, line, source },
                    levels: { buyBelow, addBelow, stopAbove, trimAbove, breakBelow,
                              buyAbove, exit1, exit2, buyBack } (only those set),
-                   levelsFrom: "memo YYYY-MM-DD" | "event YYYY-MM-DD" | "your plan",
+                   levelsFrom: "issue YYYY-MM-DD" | "memo YYYY-MM-DD" | "event YYYY-MM-DD" | "your plan",
                    conviction: low|medium|high, thesis, invalidation,
                    test: null | { metric, threshold, sourceName, source, by },
                    nextEvent: null | { date, text },
@@ -367,16 +445,26 @@ developments[]:{ date (ISO), title, summary, companies[], narratives[],
 Private companies use an uppercase slug as `ticker` (`OPENAI`) with
 `listed: false`; the page shows the name instead of the slug.
 
-The memo shape is documented in `.claude/skills/weekly-memo/SKILL.md` and
-enforced by `desk/build.py`. Since the 14 Nov 2026 memo each row needs a
-`sleeve` and `levels.breakBelow`, shots need an `upside` case and
-`milestones`, and the memo needs a `voices` section; `hunt` is optional.
+The issue shape (format 3) is documented in
+`.claude/skills/weekly-update/SKILL.md` and enforced by `desk/build.py`; the
+5 Dec 2026 issue is a full example. Each idea carries a verdict
+(buy|hold|avoid|exit), a horizon (long|short, short with an `until` date),
+confidence, what the price assumes, where the desk differs, why now, what ends
+it, a next check with a sourced threshold, a buy-up-to price with its logic,
+2-3 forecasts with base rates, the crowd read, the case against, a plain
+two-sentence summary, its sources and the second opinion. Watchlist names sit
+in `track` rows in the old memo shape. `build.py` turns the newest issue into
+memo-shaped rows for the alerts, the brain and `signals.json` (buy and hold
+become accumulate, avoid stays avoid, exit becomes trim; short is a shot, long
+is core). An idea without an exit price has no break line, so it never
+freezes. The old memo shape (rows with a `sleeve` and `levels.breakBelow`)
+stays valid for the old memos and the track rows.
 
 **Capped watchlist names (2 Dec 2026).** Mike set his undecided watchlist names to capped.
 A capped row carries `exit1`, `exit2` and `buyBack`: a third of a typical
 day's range under chart floors, always below the buy line. Between memos an
 event file in `desk/memos/events/` may carry them (its `levels` overlay the
-memo's); the next memo copies them into the row. The same lines live in the
+issue's); the next issue copies them into the row. The same lines live in the
 portfolio dashboard's `theses.json` (another project): write it only through
 its API (`PATCH /api/theses/<ticker>` with the live version), or with
 `desk/sync_theses.py --write` (it backs the file up first) on Mike's yes;
@@ -386,8 +474,9 @@ never put an amount in it.
 
 Short sentences. Plain words. Write the bull and bear cases so both can be
 believed. In the guide, "watch" names a trigger, never a price level. In the
-memo, the accumulate zone is a price range with its valuation logic and the
-plan's steps; it is research support, not advice. Say "watchlist" or "tracked
+issue, every idea has a verdict and a buy-up-to price with its valuation logic
+and what would change the view; it is research support, not advice. "No
+change" is a good answer. Say "watchlist" or "tracked
 names", never "your holdings", and never a position size.
 
 ## Moving to another agent (Codex, Antigravity)
@@ -395,18 +484,21 @@ names", never "your holdings", and never a position size.
 1. **Instructions:** both read `AGENTS.md` from the project root on their
    own. Nothing to copy.
 2. **Routines:** both look for `SKILL.md` folders in `.agents/skills/`, which
-   already links to the four routines. When Claude is retired, move the real
+   already links to the three routines. When Claude is retired, move the real
    folders from `.claude/skills/` into `.agents/skills/` and delete the links.
 3. **Mike's cross-project rules** live in `~/.claude/CLAUDE.md`. The parts
    this project needs are in "Who you work for" above. For the rest, copy that
    file to `~/.codex/AGENTS.md` (Codex) or `~/.gemini/GEMINI.md` (Antigravity).
 4. **Background jobs:** nothing to do. launchd runs plain Python with no AI.
-5. **The two AI runs:** recreate the digest (10:20 and 23:20 MYT) and the
-   weekly memo (Saturday 13:30 MYT) in the new tool's scheduler. Today's
+5. **The two AI runs:** recreate the daily check (10:30 MYT, Sunday to
+   Friday) and the weekly update (Saturday 13:30 MYT) in the new tool's
+   scheduler. Today's
    prompts are in `~/.claude/scheduled-tasks/ai-desk-*/SKILL.md`. Pause the
    Claude ones the same day so Telegram does not get two copies.
 6. **Claude-only steps inside the routines:**
-   - The phone copy (weekly-memo step 5b) publishes a private Claude artifact.
+   - The phone copy (weekly-update step 9) publishes a private Claude artifact.
+   - The blind second opinion (weekly-update step 4) needs fresh sub-agents.
+     Without them, start a new session per name with only the brief.
      Without that tool, skip the step and say so in the Telegram note.
    - "Open the screenshot with Read" means view the image with whatever the
      tool has.
@@ -415,5 +507,5 @@ names", never "your holdings", and never a position size.
      open `http://localhost:8791/#week`.
 7. **Memory:** Claude keeps notes on past decisions outside this repo. The
    ones the desk needs are already in `desk/store/HANDOVER.md` and this file.
-8. **Test before switching:** run one digest by hand in the new tool and
-   compare it with the last Claude digest.
+8. **Test before switching:** run one daily check by hand in the new tool and
+   compare it with the last Claude one.

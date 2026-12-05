@@ -23,6 +23,11 @@ ENV_FILE = DESK / ".env"
 WATCHLIST = STORE / "watchlist.json"   # private: tickers the desk tracks closely, nothing else
 SIGNALS = STORE / "signals.json"       # private: the one-way feed the portfolio dashboard reads
 
+INTEGRITY = STORE / "integrity.json"  # private: price rows that failed a data check (listing switch, odd jump)
+# Share splits: ticker -> [(first session on the new share count, new shares per old share)].
+# A price recorded before a split is divided by the ratio when a return is worked out.
+SPLITS = {"SNDK": [("2026-11-20", 8.0)]}
+
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/140.0 Safari/537.36")
 

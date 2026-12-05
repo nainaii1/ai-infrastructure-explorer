@@ -1701,9 +1701,134 @@
   }
 
   // ---------- the private issue ----------
+  // ---------- the weekly issue (format v3, since 5 Dec 2026) ----------
+  // The issue replaced the memo as the desk's weekly output. This week shows the newest issue; the old memos
+  // stay one click away. Every figure here is read from desk.js (the issue, the Google Sheet quotes, the record).
+  let issueView = true;
+  const VERB = { buy: 'Buy', hold: 'Hold', avoid: 'Avoid', exit: 'Exit' };
+  const VERB_LONG = { buy: 'buy up to', hold: 'add only under', avoid: 'look again under', exit: 'look again under' };
+  const FIELD_OF = { buy: 'f-buy', hold: 'f-wait', avoid: 'f-frozen', exit: 'f-frozen' };
+  const TEMP_WORD = { heating: 'Heating', steady: 'Steady', cooling: 'Cooling', unknown: 'No read' };
+  const CROWD_WORD = { quiet: 'Quiet on X', building: 'Building on X', crowded: 'Crowded on X' };
+  const layerName = id => (byLayer[id] || {}).name || id;
+  const srcLink = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label || 'source')}</a>` : '';
+  function vsBuy(price, cap) {
+    if (price == null || cap == null) return 'No price on the sheet';
+    const d = (price / cap - 1) * 100;
+    return d <= 0 ? 'At or under the buy-up-to price' : `${d.toFixed(1)}% above the buy-up-to price`;
+  }
+  function ideaCard(x) {
+    const q = (K.quotes || {})[x.ticker] || {}, cur = x.currency || q.currency || '', nc = x.nextCheck || {};
+    const fold = (h, body) => body ? `<details class="i-fold"><summary>${h}</summary>${body}</details>` : '';
+    const p = t => t ? `<p>${esc(t)}</p>` : '';
+    const fc = (x.forecasts || []).map(f => `<li>${esc(f.q)} <span class="muted">${Math.round(f.p * 100)}% (base rate ${Math.round(f.base * 100)}%), by ${dShort(f.by)}</span></li>`).join('');
+    return `<article class="field ${FIELD_OF[x.verdict] || 'f-wait'} i-field" id="i-${esc(x.ticker)}"><div class="artifact">
+      <div class="a-head"><div>
+        <div class="a-top"><h3>${esc(x.name)}</h3><span class="tk">${esc(x.ticker)}</span></div>
+        <p class="i-pills"><span class="pillx ${x.verdict === 'buy' ? 'buy' : ['avoid', 'exit'].includes(x.verdict) ? 'frozen' : ''}"><i></i>${VERB[x.verdict] || esc(x.verdict)}</span>
+          <span class="pillx">${x.horizon === 'short' ? `Short term${x.until ? `, until ${dShort(x.until)}` : ''}` : 'Long term'}</span>
+          <span class="pillx">${esc(x.confidence)} confidence</span>${x.crowd ? `<span class="pillx">${CROWD_WORD[x.crowd] || esc(x.crowd)}</span>` : ''}</p>
+      </div>${objectSVG(x.ticker)}</div>
+      <p class="a-why">${esc(x.plain)}</p>
+      <dl class="i-nums"><div><dt>Last</dt><dd>${num(q.price)} <small>${esc(cur)}</small></dd></div>
+        <div><dt>${x.verdict === 'buy' ? 'Buy up to' : x.verdict === 'hold' ? 'Add only under' : 'Look again under'}</dt><dd>${num(x.buyUpTo)} <small>${esc(cur)}</small></dd></div>
+        <div><dt>${x.exitBelow != null ? 'Exit below' : 'Where it is'}</dt><dd>${x.exitBelow != null ? `${num(x.exitBelow)} <small>${esc(cur)}</small>` : `<small>${esc(vsBuy(q.price, x.buyUpTo))}</small>`}</dd></div></dl>
+      <div class="i-next"><b>Next check, ${nc.date ? dShort(nc.date) : 'not set'}:</b> ${esc(nc.what || '')}. ${esc(nc.threshold || '')} ${srcLink(nc.source)}</div>
+      ${fold('What the price assumes', p(x.assumes) + (x.valuation ? `<p class="muted">${esc(x.valuation.text)} ${srcLink(x.valuation.source)}</p>` : ''))}
+      ${fold('Where the desk differs', p(x.think))}
+      ${fold('Why now', p(x.whyNow))}
+      ${fold('What ends it', p(x.exitIf))}
+      ${fold('How the buy-up-to price was set', p(x.buyUpToLogic))}
+      ${fold('The case against', p(x.caseAgainst))}
+      ${fold('The crowd', p(x.crowdWhy))}
+      ${fold('Forecasts the record will score', fc ? `<ul class="i-list">${fc}</ul>` : '')}
+      ${fold('Sources and the blind second opinion', `${x.secondOpinion ? `<p>${esc(x.secondOpinion.how)}. Checked: ${esc(x.secondOpinion.checked || '')}</p>` : ''}<ul class="i-list">${(x.sources || []).map(u => `<li>${srcLink(u, u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70))}</li>`).join('')}</ul>`)}
+    </div></article>`;
+  }
+  function recordIssue(R) {
+    if (!R) return '<p class="muted">The record is not built yet.</p>';
+    const ideas = R.ideas || [], s = (R.summary || {}).all || {}, fs = R.forecastScore || {};
+    const marked = ideas.filter(i => i.mark);
+    const rows = ideas.map(i => {
+      const m = i.mark, st = i.closedOn ? `closed ${dShort(i.closedOn)}` : 'open';
+      return `<tr><td><b>${esc(i.name)}</b> <span class="muted">${esc(VERB[i.verdict] || i.verdict)}, ${esc(i.horizon)}</span></td><td>${dShort(i.opened)}</td><td>${st}</td>
+        <td class="r">${m && m.ret != null ? pct(m.ret) : '—'}</td><td class="r">${m && m.excess != null ? pct(m.excess) : '<span class="muted">waits for its first close</span>'}</td></tr>`;
+    }).join('');
+    return `<div class="stats i-stats"><div class="stat"><b>${s.open || 0}</b><span>ideas open</span></div><div class="stat"><b>${s.closed || 0}</b><span>closed</span></div>
+        <div class="stat"><b>${fs.made || 0}</b><span>forecasts made</span></div><div class="stat"><b>${fs.resolved || 0}</b><span>settled${fs.resolved ? `, Brier ${fs.brier != null ? fs.brier.toFixed(2) : '—'} vs ${fs.baseBrier != null ? fs.baseBrier.toFixed(2) : '—'} for the base rate` : ''}</span></div></div>
+      <p class="muted">The new record started ${R.started ? fmtDate(R.started) : 'not yet'}. Each idea is scored against ${esc(K.bench || 'SMH')} from the first close after the issue that opened it, so nothing is marked until then${marked.length ? '' : '; none has its first close yet'}. The September to December scorecard is frozen as the legacy record${R.legacyFrozen ? ` (${fmtDate(R.legacyFrozen)})` : ''}, losses included.</p>
+      ${rows ? `<div class="i-table"><table class="rec"><thead><tr><th>Idea</th><th>Opened</th><th>State</th><th class="r">Return</th><th class="r">Against ${esc(K.bench || 'SMH')}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+  }
+  function renderIssueD(el) {
+    const x = K.issue, ideas = x.ideas || [], opps = x.opportunities || [], chain = x.chain || [];
+    const hl = String(x.headline || ''), semi = hl.indexOf('; ');
+    const hh = hl.length > 90 && semi > 20 ? { k: hl.slice(0, semi) + '.', g: '', rest: hl.charAt(semi + 2).toUpperCase() + hl.slice(semi + 3) } : heroHead(hl);
+    const since = (K.events || []).filter(e => e.date > x.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+    const evs = [];
+    (x.calendar || []).forEach(c => evs.push({ date: c.date, t: c.ticker, text: c.event }));
+    ideas.forEach(i => { const n = i.nextCheck; if (n && n.date && !evs.some(e => e.t === i.ticker && e.date === n.date)) evs.push({ date: n.date, t: i.ticker, text: n.what }); });
+    opps.forEach(o => { if (o.by && !evs.some(e => e.t === o.ticker && e.date === o.by)) evs.push({ date: o.by, t: o.ticker, text: `${o.name}: ${o.check}` }); });
+    evs.sort((p, q) => p.date.localeCompare(q.date));
+    const glance = `<div class="wait-card i-glance"><h2>The list</h2><table><tbody>${ideas.map(i => { const q = (K.quotes || {})[i.ticker] || {};
+      return `<tr><td><a href="#i-${esc(i.ticker)}" data-jumpi="${esc(i.ticker)}">${esc(i.name)}</a></td><td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict]}</span></td><td class="r"><b>${num(q.price)}</b><small>${esc(VERB_LONG[i.verdict] || '')} ${num(i.buyUpTo)}</small></td></tr>`; }).join('')}</tbody></table>
+      <p class="muted">Last price from the Google Sheet, ${esc(fmtMYT(K.pricesAsOf))}. Research support, not advice.</p></div>`;
+    const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : 'Issue';
+    el.innerHTML = `<article class="dweek iweek">
+      <section class="dhero canvasbg i-hero" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
+        <div class="dhero-text">
+          <p class="dateline">${kind} of ${fmtDate(x.date)} <button class="i-old" type="button" data-oldmemos>Older memos</button></p>
+          <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
+          ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
+          ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
+          <div class="actions"><a class="btn" href="#i-list">See each idea</a><a class="btn-2" href="#i-opps">Next opportunities</a></div>
+        </div>
+        ${glance}
+      </div></section>
+
+      <section class="dsec2" id="i-changed" aria-labelledby="i-ch-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-ch-h">What changed, <span class="g">this week</span></h2><p>Only what moved. A week with nothing new says so.</p></div>
+        <ol class="dnow">${(x.changed || []).map(c => `<li>${lead(c)}</li>`).join('')}</ol>
+      </div></section>
+
+      <section class="dsec2" id="i-list" aria-labelledby="i-list-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-list-h">${ideas.length === 1 ? 'One idea' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][ideas.length] || ideas.length} ideas`}, <span class="g">each with its own price and its own exit</span></h2><p>Buy, hold, avoid or exit, with what the price already assumes and the one number that decides the next step. Open a fold for the working.</p></div>
+        <div class="i-ideas">${ideas.map(ideaCard).join('')}</div>
+      </div></section>
+
+      <section class="dsec2" id="i-opps" aria-labelledby="i-opps-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-opps-h">Next opportunities, <span class="g">not yet buys</span></h2><p>Found in the official numbers before the crowd. Each becomes an idea only after a valuation check and a blind second opinion.</p></div>
+        ${opps.length ? `<div class="i-opps">${opps.map(o => `<article class="artifact i-opp"><div class="a-top"><h3>${esc(o.name)}</h3><span class="tk">${esc(o.ticker)}</span></div>
+          <p class="i-pills"><span class="pillx">${esc(layerName(o.layer))}</span>${o.crowd ? `<span class="pillx">${CROWD_WORD[o.crowd] || esc(o.crowd)}</span>` : ''}</p>
+          <p>${esc(o.what)}</p><p class="i-next"><b>Check by ${o.by ? dShort(o.by) : '—'}:</b> ${esc(o.check || '')} ${(o.sources || []).map(u => srcLink(u)).join(' ')}</p></article>`).join('')}</div>` : '<p class="muted">Nothing new worth adding this week.</p>'}
+      </div></section>
+
+      <section class="dsec2" id="i-chain" aria-labelledby="i-chain-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-chain-h">The chain, <span class="g">layer by layer</span></h2><p>Heating or cooling, read from Taiwan's monthly sales and the official export numbers, not from the posts.</p></div>
+        <ul class="i-chain">${chain.map(c => `<li class="t-${esc(c.temp)}"><span class="i-temp"><i></i>${TEMP_WORD[c.temp] || esc(c.temp)}</span><b>${esc(layerName(c.layer))}</b><span>${esc(c.line)}${c.ruleTemp && c.ruleTemp !== c.temp ? ` <span class="muted">(the numbers alone say ${esc(TEMP_WORD[c.ruleTemp] || c.ruleTemp).toLowerCase()})</span>` : ''} ${srcLink(c.source)}</span></li>`).join('')}</ul>
+      </div></section>
+
+      <section class="dsec2" id="i-record" aria-labelledby="i-rec-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-rec-h">The record, <span class="g">losses included</span></h2><p>How the ideas did against ${esc(K.bench || 'SMH')}, and how well the forecasts were calibrated.</p></div>
+        ${recordIssue(K.record)}
+        <a class="a-more" href="#record">The legacy record, September to December</a>
+      </div></section>
+
+      <section class="dsec2" aria-labelledby="i-cal-h"><div class="dwrap">
+        <div class="sec-h"><h2 id="i-cal-h">The next two weeks</h2><p>Results, official numbers and the checks each idea named.</p></div>
+        ${calD(evs, todayMYT)}
+      </div></section>
+      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source. The watchlist lives in Signals; money lives only in your portfolio dashboard.</footer>
+    </article>`;
+    arrive(el);
+    el.querySelectorAll('[data-oldmemos]').forEach(b => b.addEventListener('click', () => { issueView = false; deskIdx = 0; renderWeekD(); window.scrollTo(0, 0); }));
+    el.querySelectorAll('[data-jumpi]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('i-' + a.dataset.jumpi); if (t) t.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }));
+    el.querySelectorAll('.actions a[href^="#i-"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }));
+  }
+
   function renderWeekD() {
     const el = $('#week');
     if (!K || !K.memos || !K.memos.length) { noDesk(el); return; }
+    if (K.issue && issueView) { renderIssueD(el); return; }
     const m = K.memos[Math.min(deskIdx, K.memos.length - 1)], latest = deskIdx === 0;
     STAGE = m.accumulate.filter(isCall).map(a => {
       const s = callState(m, a, latest), q = (K.quotes || {})[a.ticker] || {};
@@ -1734,7 +1859,8 @@
     el.innerHTML = `<article class="dweek">
       <section class="dhero canvasbg" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
-          <p class="dateline">Issue of ${fmtDate(m.date)}, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}${latest ? '' : ', a past issue'} ${issuePick('issue-pick')}</p>
+          <p class="dateline">${K.issue ? 'Memo' : 'Issue'} of ${fmtDate(m.date)}, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}${latest ? '' : ', a past issue'} ${issuePick('issue-pick')}</p>
+          ${K.issue ? `<p class="i-super">Old format. The issue of ${fmtDate(K.issue.date)} replaced these memos; their calls and lines no longer stand. <button class="i-old" type="button" data-newissue>Back to the issue</button></p>` : ''}
           <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
           ${m.verdict ? `<p class="lede">${esc(m.headline)}</p>` : hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(VER[e.verdict] || e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
@@ -1773,6 +1899,7 @@
     el.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => stagePick(b.dataset.open, true)));
     const sel = $('#issue-pick');
     if (sel) sel.addEventListener('change', () => { deskIdx = +sel.value; renderWeekD(); window.scrollTo(0, 0); });
+    el.querySelectorAll('[data-newissue]').forEach(b => b.addEventListener('click', () => { issueView = true; renderWeekD(); window.scrollTo(0, 0); }));
   }
 
   // ---------- the public issue: the same canvas, without anyone's lines or money ----------
