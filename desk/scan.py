@@ -76,10 +76,39 @@ CASHTAG = re.compile(r"(?<![A-Za-z0-9])\$([A-Z]{1,5}(?:\.[A-Z]{1,2})?)\b")
 ALIASES = {"005930.KS": ["Samsung"], "000660.KS": ["Hynix"], "TSM": ["TSMC"], "MU": ["Micron"],
            "SNDK": ["Sandisk", "SanDisk"], "COHR": ["Coherent"], "LITE": ["Lumentum"], "NVDA": ["Nvidia", "NVIDIA"],
            "AVGO": ["Broadcom"], "ANET": ["Arista"], "CRDO": ["Credo"], "ALAB": ["Astera"], "VRT": ["Vertiv"],
+           "AMD": ["AMD"], "MRVL": ["Marvell"], "ORCL": ["Oracle"], "MSFT": ["Microsoft"], "AMZN": ["Amazon", "AWS"],
+           "GOOGL": ["Alphabet", "Google"], "META": ["Meta"], "CRWV": ["CoreWeave"],
+           "ASML": ["ASML"], "ARM": ["ARM"], "DELL": ["Dell"], "SMCI": ["Supermicro"],
+           "ETN": ["Eaton"], "GEV": ["GE Vernova"], "CLS": ["Celestica"], "FN": ["Fabrinet"],
            "2383.TW": ["Elite Material"], "3661.TW": ["Alchip"], "3081.TWO": ["LandMark", "Landmark Optoelectronics"],
            "2345.TW": ["Accton"], "6669.TW": ["Wiwynn"], "2382.TW": ["Quanta"], "CXMT": ["CXMT", "ChangXin"],
            "KIOXIA": ["Kioxia"], "2408.TW": ["Nanya"]}
 NOT_TICKERS = {"USD", "AI", "CEO", "GPU", "HBM", "TSMC", "DRAM", "NAND", "CPU", "EPS", "IPO", "ETF", "B", "M", "K", "T", "BN"}
+
+# Private / pre-IPO narrative drivers that move the AI supply chain (Hype Radar).
+# Mapped to liquid US/global supply-chain proxies; counts come strictly from public X posts (paid posts excluded).
+NARRATIVE_DRIVERS = [
+    {"id": "ANTHROPIC", "name": "Anthropic", "ticker": "ANT", "stage": "Listed · narrative leader",
+     "terms": ["Anthropic"], "cashtags": ["ANT"],
+     "proxies": ["AMZN", "GOOGL", "AVGO", "TSM"],
+     "why": "Leading AI lab stock ($ANT); drives Trainium/TPU ramp, AWS/GCP capex, Broadcom custom ASICs & TSMC wafers"},
+    {"id": "OPENAI", "name": "OpenAI", "stage": "Pre-IPO watch",
+     "terms": ["OpenAI", "ChatGPT", "Stargate"], "cashtags": ["OPENAI"],
+     "proxies": ["MSFT", "ORCL", "NVDA", "CRWV", "AVGO"],
+     "why": "Upcoming IPO catalyst; drives Azure & Oracle Stargate buildout, Nvidia GPU clusters, CoreWeave & custom silicon"},
+    {"id": "XAI", "name": "xAI", "stage": "Private",
+     "terms": ["xAI", "Colossus", "Grok"], "cashtags": ["XAI"],
+     "proxies": ["NVDA", "DELL", "SMCI", "VRT"],
+     "why": "Colossus cluster buildouts, liquid-cooled server racks, power & thermal gear"},
+    {"id": "DEEPSEEK", "name": "DeepSeek", "stage": "Private · China",
+     "terms": ["DeepSeek"], "cashtags": [],
+     "proxies": ["NVDA", "TSM", "MU", "AVGO"],
+     "why": "Training/inference cost-curve benchmark — drives hyperscaler ROI and memory/compute mix"},
+    {"id": "BYTEDANCE", "name": "ByteDance", "stage": "Private · China",
+     "terms": ["ByteDance", "Doubao"], "cashtags": [],
+     "proxies": ["NVDA", "TSM", "AVGO", "005930.KS"],
+     "why": "China hyperscale AI capex and HBM / accelerator pull-through"},
+]
 
 
 # ---------------------------------------------------------------- Taiwan
@@ -291,6 +320,73 @@ def crowd(today, roster):
                     "own posts and reposts. Not tested."}
 
 
+def hype_radar(today, roster):
+    """Most talked-about private/pre-IPO AI narrative drivers (Anthropic, OpenAI,
+    xAI, DeepSeek, ByteDance) counted across the X roster over the last 14 days
+    vs the 8 weeks before, with recent public post snippets (never paid posts)."""
+    handles = {h.lower() for h in roster}
+    start = today - timedelta(days=14 + 56)
+    posts = []
+    for f in sorted(glob.glob(str(POSTS_DIR / "posts-*.json"))):
+        if f[-12:-5] >= start.strftime("%Y-%m"):
+            posts += load_json(f, [])
+    recent, base, samples = {}, {}, {}
+    seen = set()
+    for p in posts:
+        who = (p.get("repostedBy") or p.get("author") or "").lower()
+        if who not in handles or p.get("id") in seen:
+            continue
+        seen.add(p.get("id"))
+        try:
+            d = datetime.strptime((p.get("postedAt") or p.get("savedAt") or "")[:10], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if d > today or d < start:
+            continue
+        is_recent = d > today - timedelta(days=14)
+        text = p.get("text") or ""
+        tags = set(CASHTAG.findall(text))
+        for drv in NARRATIVE_DRIVERS:
+            if (tags & set(drv.get("cashtags") or [])) or any(_name_re(term).search(text) for term in drv["terms"]):
+                did = drv["id"]
+                (recent if is_recent else base).setdefault(did, []).append(who)
+                if is_recent and not p.get("paid") and p.get("via") != "telegram" and len(text.strip()) >= 35:
+                    samples.setdefault(did, []).append({
+                        "date": d.isoformat(), "handle": p.get("author") or who,
+                        "text": text.strip().replace("\n", " ")[:180], "url": p.get("url"),
+                    })
+    out = []
+    for drv in NARRATIVE_DRIVERS:
+        did = drv["id"]
+        r, b = recent.get(did, []), base.get(did, [])
+        acc, rate = len(set(r)), len(b) / 4.0
+        if acc >= 5:
+            read = "crowded"
+        elif acc >= 2 and len(r) >= 2 * rate + 1:
+            read = "building"
+        else:
+            read = "quiet"
+        delta = round(100 * (len(r) / rate - 1), 0) if rate >= 1 else (100 if len(r) >= 2 else 0)
+        snips = sorted(samples.get(did, []), key=lambda x: x["date"], reverse=True)
+        # keep at most one snippet per handle, newest 3
+        picked, seen_h = [], set()
+        for s in snips:
+            if s["handle"] in seen_h:
+                continue
+            seen_h.add(s["handle"])
+            picked.append(s)
+            if len(picked) >= 3:
+                break
+        out.append({
+            "id": did, "name": drv["name"], "ticker": drv.get("ticker"), "stage": drv["stage"],
+            "proxies": drv["proxies"], "why": drv["why"],
+            "mentions14": len(r), "accounts14": acc, "before14": round(rate, 1),
+            "deltaPct": delta, "read": read, "samples": picked,
+        })
+    out.sort(key=lambda x: (-x["mentions14"], -x["accounts14"]))
+    return {"asOf": today.isoformat(), "roster": len(handles), "drivers": out}
+
+
 # ---------------------------------------------------------------- the guide + output
 
 def guide_tickers():
@@ -315,9 +411,10 @@ def build(offline=False, today=None):
     g = guide_tickers()
     tw = taiwan(today, offline)
     cr = crowd(today, roster)
+    hr = hype_radar(today, roster)
     for r in cr["rows"]:
         r["inGuide"] = r["ticker"] in g
-    out = {"built": now_iso(), "taiwan": tw, "crowd": cr, "memory": memory_notes()}
+    out = {"built": now_iso(), "taiwan": tw, "crowd": cr, "hype": hr, "memory": memory_notes()}
     save_json(SCAN, out)
     return out
 

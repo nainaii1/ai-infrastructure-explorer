@@ -32,13 +32,28 @@ def main():
     env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), str(AGY.parent), "/usr/local/bin",
                                    "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
     print("===", time.strftime("%d %b %Y %H:%M MYT"), routine, flush=True)
-    rc = subprocess.call([str(AGY), "-p", prompt.read_text(encoding="utf-8"),
-                          "--print-timeout", LIMIT.get(routine, "3600s")], env=env)
+    proc = subprocess.Popen(
+        [str(AGY), "-p", prompt.read_text(encoding="utf-8"),
+         "--dangerously-skip-permissions",
+         "--print-timeout", LIMIT.get(routine, "3600s")],
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    chunks = []
+    for line in proc.stdout:
+        sys.stdout.write(line)
+        sys.stdout.flush()
+        chunks.append(line)
+    rc = proc.wait()
+    out = "".join(chunks).strip()
+    stalled = (not out) or ("no output produced" in out)
+    if rc == 0 and stalled:
+        rc = 1
     print("=== exit", rc, "at", time.strftime("%H:%M"), flush=True)
     if rc != 0:
+        reason = "stalled with no output" if stalled else "exit {}".format(rc)
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
-            f.write("DESK · the {} run failed (exit {}) at {} MYT. Log: ~/Library/Logs/desk-agent-{}.log".format(
-                routine, rc, time.strftime("%d %b %H:%M"), routine))
+            f.write("DESK · the {} run failed ({}) at {} MYT. Log: ~/Library/Logs/desk-agent-{}.log".format(
+                routine, reason, time.strftime("%d %b %H:%M"), routine))
         subprocess.call([sys.executable, str(ROOT / "desk" / "send.py"), f.name], env=env)
         os.unlink(f.name)
     return rc

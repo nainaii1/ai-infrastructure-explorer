@@ -49,14 +49,19 @@ idea is **long** (12-36 months) or **short** (weeks to 3 months, with an end
 date). The old lanes (fund, shots, core) live on only inside the adapter that
 feeds alerts and `signals.json`.
 
-**The model fund and the briefs (6 Dec 2026).** Mike wants direction, not
-only verdicts. Every weekly issue and every **pre-open brief** (Monday and
-Wednesday 20:30 MYT, before the US open) carries a `fund`: target weights in %
-of a paper fund (SMH plus buy and hold ideas, 15% cap per name, 20% on
-short-term ideas, cash by the tide) and the moves since the last one. The
-record scores the fund against SMH. Mike turns the % into money in his
-portfolio dashboard; the desk never holds an amount. He reads on a computer,
-not a phone, so the phone copy stopped; Telegram carries the 3-line notes.
+**The model fund and the briefs (6 Dec 2026; Long/Short upgrade 17 Dec 2026).**
+Mike wants direction and an honest paper track record over the next few months
+before following with real money. Every weekly issue and every **pre-open
+brief** (Monday and Wednesday 20:30 MYT, before the US open) carries a `fund`:
+target weights in % of a **Long/Short paper fund** (SMH plus long `buy`/`hold`
+ideas and short `short`/`avoid`/`exit` ideas; 15% cap per name, 40% cap on the
+short book, 20% on short-horizon ideas; `longs + shorts + cash = 100%`). Prefer
+liquid US/global names tradable via shares, options or futures, using Taiwan's
+monthly sales as upstream factory proof. The record scores the fund against SMH
+with Long vs Short attribution. No personal watchlist is shown in the main
+flow (replaced by the **Hype & Narrative Radar** of most talked-about public
+names and AI lab narrative drivers mapped to liquid proxies). The desk never
+holds an amount; Telegram carries the 3-line notes.
 
 ## What this is
 
@@ -238,6 +243,28 @@ files live in `.agents/skills/<name>/` (since 6 Dec 2026) and are linked from
 | `preopen-brief` | Monday and Wednesday 20:30 MYT (scheduled), or "brief me" | Re-judge the list on the latest prices and news, set the model fund's weights, write a `brief` issue (no new ideas: those wait for Saturday's second opinion), build, a 3-line Telegram note with the direction. Commits nothing |
 | `daily-check` | 10:30 MYT Sunday to Friday (scheduled), or "anything I need to know" | Read everything new; log official numbers (the tape); write event reads for calendar items and next checks, settling forecasts; write an `update` issue if a verdict must change; Telegram only on one of six material triggers |
 | `log-development` | Mike shares a filing, release or post | One dated, sourced entry in `docs/data.js` |
+
+### Brief and daily check reporting
+
+- **Pre-open brief.** Lead with the model fund's target weights, any moves
+  and why. Then give the price against the desk line for the closest decision,
+  the most important fact behind the call, and the next check. Keep the full
+  list in the issue. Use the sheet's market close date when citing a close.
+  Check upcoming release times against the issuer or agency and give them in
+  MYT. If the run finishes after the open, label it as late.
+- **Daily check.** Lead with a changed verdict, a hit exit line, or the most
+  important new reading against the desk's threshold. Include watchlist
+  notices even when the idea list is unchanged. Use the notice and alert logs
+  to say whether an alert was already sent or is still pending. Follow the
+  existing Telegram triggers and let the regular alert job send its own
+  notices. Keep a short dated summary in the run log so it can be read after
+  `daily.txt` is overwritten.
+- **Verify the outcome.** Put any issue that limits the read up front, with
+  the affected source. Give the price cut-off and distinguish a fresh run
+  from complete coverage. Verify the dated issue or daily log, the build
+  result, and the Telegram send result when applicable before reporting
+  completion. Label any score as model-fund or idea-list performance and give
+  the period or price date used.
 
 The old routines (`weekly-memo`, `daily-digest`, `event-update`) were retired
 on 5 Dec 2026 and are kept at git tag `v2-memo-archive`.

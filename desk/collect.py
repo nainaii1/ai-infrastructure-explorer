@@ -40,8 +40,9 @@ STATUS = "https://api.fxtwitter.com/{u}/status/{i}"
 STATUS_RE = re.compile(r"(?:twitter\.com|x\.com|fxtwitter\.com|fixupx\.com)/([A-Za-z0-9_]+)/status/(\d+)")
 MAX_PAGES = 6
 FAIL_ALERT_AFTER = 2      # consecutive failed runs (~24 hours at two runs a day) before a Telegram alert
-SEEN_CAP = 20000
-RETRIES = 4                # fxtwitter returns a random 404 on ~1 call in 4 (27 Nov 2026); retry before counting a failure
+SEEN_CAP = 50000
+RETRIES = 5               # fxtwitter returns spurious 404/5xx/resets; retry before counting a failure
+MAX_PARENT_FETCH = 12     # cap missing self-thread parent fetches per handle per run
 RUN_LIMIT = 15 * 60       # whole run; past this the process exits so launchd can start the next one
 STAGE_LIMIT = 180         # one timeline, the Telegram inbox, or the alert check
 
@@ -154,55 +155,132 @@ def attach_parent(rec):
 # ---------------------------------------------------------------- store
 
 def save_posts(recs, state):
-    """Append new records to the month file of their post date. Dedupe on id."""
+    """Append new records to the month file of their post date. Dedupe on id
+    against both state['seen'] and what is already in the month file."""
     order = list(state.get("seen", []))        # oldest first, so the trim drops the oldest
     seen = set(order)
     by_month = {}
     added = []
     for r in recs:
-        if r["id"] in seen:
+        rid = r.get("id")
+        if not rid or rid in seen:
             continue
-        seen.add(r["id"])
-        order.append(r["id"])
+        seen.add(rid)
+        order.append(rid)
         month = (r.get("postedAt") or r["collectedAt"])[:7]
         by_month.setdefault(month, []).append(r)
         added.append(r)
+    actually_added = []
     for month, items in by_month.items():
         path = POSTS_DIR / "posts-{}.json".format(month)
         cur = load_json(path, [])
-        cur.extend(items)
+        have = {x.get("id") for x in cur if x.get("id")}
+        fresh = [x for x in items if x["id"] not in have]
+        if not fresh:
+            continue
+        cur.extend(fresh)
         cur.sort(key=lambda x: x.get("postedAt") or x["collectedAt"])
         save_json(path, cur)
+        actually_added.extend(fresh)
     state["seen"] = order[-SEEN_CAP:]
-    return added
+    return actually_added
+
+
+def dedupe_store(state):
+    """One-time / maintenance dedupe across all desk/store/posts/posts-*.json files."""
+    removed = 0
+    all_ids = []
+    for path in sorted(POSTS_DIR.glob("posts-*.json")):
+        rows = load_json(path, [])
+        keep, seen = [], set()
+        for r in rows:
+            rid = r.get("id")
+            if rid and rid in seen:
+                removed += 1
+                continue
+            if rid:
+                seen.add(rid)
+                all_ids.append(rid)
+            keep.append(r)
+        if len(keep) != len(rows):
+            keep.sort(key=lambda x: x.get("postedAt") or x.get("collectedAt") or "")
+            save_json(path, keep)
+    if all_ids:
+        cur_seen = list(state.get("seen", []))
+        have = set(cur_seen)
+        for rid in all_ids:
+            if rid not in have:
+                cur_seen.append(rid)
+                have.add(rid)
+        state["seen"] = cur_seen[-SEEN_CAP:]
+    return removed
 
 
 # ---------------------------------------------------------------- timelines
 
 def get_json_retry(url, tries=RETRIES):
-    """fxtwitter answers a working profile with a spurious 404 (or a 5xx)
-    on a fair share of calls. Try a few times with short pauses; only a
-    failure on every try counts against the handle."""
+    """fxtwitter answers a working profile with a spurious 404, 5xx or TCP reset
+    on a fair share of calls. Retry with backoff; only a failure on every try
+    counts against the handle."""
     for n in range(tries):
         try:
             d = get_json(url)
             if d.get("code") == 200 or n == tries - 1:
                 return d
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError) as e:
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
             if n == tries - 1:
                 raise
             if isinstance(e, urllib.error.HTTPError) and e.code not in (404, 429, 500, 502, 503, 504):
                 raise
-        time.sleep(2 + 3 * n)
+        time.sleep(1.5 + 2.5 * n)
+
+
+def _recover_self_parents(handle, recs, seen):
+    """fxtwitter timelines occasionally drop tweets in multi-tweet threads.
+    When a collected post replies to the same author and that parent ID is
+    missing from both `seen` and this batch, fetch it directly (up to 2 hops)."""
+    me = handle.lower()
+    have = set(seen) | {r["id"] for r in recs if r.get("id")}
+    recovered = []
+    queue = list(recs)
+    fetches = 0
+    for _depth in range(2):
+        next_q = []
+        for rec in queue:
+            if fetches >= MAX_PARENT_FETCH:
+                break
+            rt = rec.get("replyTo") or {}
+            if not rt.get("url") or (rt.get("author") or "").lower() != me:
+                continue
+            m = STATUS_RE.search(rt["url"])
+            if not m:
+                continue
+            pid = m.group(2)
+            if pid in have:
+                continue
+            fetches += 1
+            p = fetch_status(m.group(1), pid)
+            if p:
+                prec = shape(p, "timeline-parent", handle)
+                if prec.get("id") and prec["id"] not in have:
+                    have.add(prec["id"])
+                    recovered.append(prec)
+                    next_q.append(prec)
+                rt["text"] = (p.get("text") or "").strip()
+        queue = next_q
+        if not queue or fetches >= MAX_PARENT_FETCH:
+            break
+    return recovered
 
 
 def collect_timeline(handle, cutoff, seen):
     """New posts from one public timeline, newest first, back to `cutoff` or
     the first page that holds nothing new. The feed includes replies (since
     4 Nov 2026): the handle's own replies are kept, other people's replies in
-    the same threads are skipped."""
+    the same threads are skipped. Missing self-thread parents are recovered."""
     out, cursor = [], None
     me = handle.lower()
+    batch_ids = set()
     for _ in range(MAX_PAGES):
         url = TIMELINE.format(h=handle) + ("&cursor=" + cursor if cursor else "")
         d = get_json_retry(url)
@@ -214,16 +292,19 @@ def collect_timeline(handle, cutoff, seen):
             if not rec["postedAt"] or rec["postedAt"] < cutoff:
                 continue          # old or pinned
             newer += 1
-            if rec["id"] in seen:
+            if rec["id"] in seen or rec["id"] in batch_ids:
                 continue          # already stored
             by = (rec.get("author") or "").lower()
             rp = (rec.get("repostedBy") or "").lower()
             if by != me and rp != me:
                 continue          # someone else's reply in the thread
+            batch_ids.add(rec["id"])
             out.append(attach_parent(rec))
         cursor = (d.get("cursor") or {}).get("bottom")
         if not newer or not cursor:
             break
+    if out:
+        out.extend(_recover_self_parents(handle, out, seen))
     return out
 
 
@@ -364,9 +445,17 @@ def main():
     ap.add_argument("--days", type=int, default=3,
                     help="how far back to read a timeline (first run uses 14)")
     ap.add_argument("--no-telegram", action="store_true")
+    ap.add_argument("--dedupe", action="store_true",
+                    help="remove duplicate post IDs from desk/store/posts/ and exit")
     ap.add_argument("--skip-if-recent", type=int, metavar="MINUTES",
                     help="exit at once if the last run finished less than MINUTES ago")
     args = ap.parse_args()
+    if args.dedupe:
+        state = load_json(STATE_FILE, {})
+        removed = dedupe_store(state)
+        save_json(STATE_FILE, state)
+        print("dedupe: removed {} duplicate post(s); seen={}".format(removed, len(state.get("seen", []))))
+        return 0
     if args.skip_if_recent:
         last = load_json(STATE_FILE, {}).get("lastRun")
         if last:
@@ -388,6 +477,8 @@ def main():
     tg = Telegram(env["TELEGRAM_BOT_TOKEN"]) if env.get("TELEGRAM_BOT_TOKEN") else None
 
     collected, problems = [], []
+    health = state.setdefault("health", {})
+    ok_handles, failed_handles = [], []
     for a in roster:
         h = a["handle"]
         try:
@@ -395,9 +486,14 @@ def main():
                 got = collect_timeline(h, cutoff, seen)
             collected.extend(got)
             fails[h] = 0
+            ok_handles.append(h)
+            health[h] = {"lastOk": now_iso(), "lastErr": None, "fails": 0, "lastNew": len(got)}
             print("@{}: {} new".format(h, len(got)))
         except Exception as e:
             fails[h] = fails.get(h, 0) + 1
+            failed_handles.append(h)
+            prev_ok = (health.get(h) or {}).get("lastOk")
+            health[h] = {"lastOk": prev_ok, "lastErr": str(e)[:120], "fails": fails[h], "lastNew": 0}
             print("@{}: FAILED ({}), {} in a row".format(h, e, fails[h]))
             if fails[h] == FAIL_ALERT_AFTER:
                 problems.append("@{} has failed {} runs in a row: {}".format(h, fails[h], e))
@@ -436,12 +532,16 @@ def main():
 
     state["lastRun"] = now_iso()
     state["lastAdded"] = len(added)
+    hist = state.setdefault("passHistory", [])
+    hist.append({"at": state["lastRun"], "ok": len(ok_handles), "total": len(roster),
+                 "added": len(added), "failed": failed_handles})
+    state["passHistory"] = hist[-20:]
     save_json(STATE_FILE, state)
     print("saved {} new post(s)".format(len(added)))
 
     if problems and tg and state.get("chatId"):
         tg.send(state["chatId"], "Desk collector problem:\n" + "\n".join(problems) +
-                "\nX may have changed something. Ask Claude to look at desk/collect.py.")
+                "\nX may have changed something. Check desk/collect.py.")
     return 0
 
 

@@ -22,18 +22,26 @@ the commands yourself; he does not use a terminal.
    re-reading the same names. Spend most of the run on step 3.
 2. **Never force a call.** No new opportunity, no change to the list: say so.
    "No edge, the price looks fair" is a good answer.
-3. **What is priced.** Every idea says what today's price assumes, in
-   numbers. "It is cheap" is not a case: falling multiples at a peak were the
-   autumn's main mistake.
-4. **The X analysts are the retail narrative.** Use them for the crowd read
-   (quiet, building, crowded), early news and leads. A conclusion must stand
-   without anyone's reputation. "Crowded" is a caution, not a confirmation.
-5. **Official numbers first.** The tape, the Taiwan tables in the scan, SEC
-   filings and company releases come before anyone's relay of them.
+3. **3-Lens discipline.** Every idea combines **Fundamental** (official tape,
+   what today's price assumes, SEC check), **Technical** (trend vs 50/200-day,
+   key levels, tide — keeping tested rules distinct from reference levels), and
+   **Narrative / Catalyst** (X crowd read, story shift, pre-committed "if X
+   prints, do Y" playbook). "It is cheap" alone is not a case.
+4. **The X analysts & Hype Radar.** Use them for the crowd read (quiet,
+   building, crowded), the most talked-about public names, and narrative
+   drivers (e.g. Anthropic `$ANT`, OpenAI IPO watch) mapped to liquid
+   supply-chain proxies. "Crowded & slowing" is a short/exit radar; "quiet &
+   accelerating" is where longs are hunted.
+5. **Official numbers first — Taiwan tape as factory proof.** The tape, Taiwan
+   monthly sales, SEC filings and company releases come before anyone's relay.
+   Prefer **liquid US/global tickers** (tradable via shares, calls, puts or
+   futures) for new paper-fund ideas; use Taiwan's monthly sales mainly as
+   leading supply-chain proof mapped onto liquid names.
 6. **No number without a source.** If you cannot read it in a source, it is
    "not available".
-7. **Short and long are different.** A `short` idea needs a dated catalyst
-   and `until`, at most six months out. A `long` idea is 12-36 months.
+7. **Long, Short, and horizon.** Ideas may be `buy`, `hold`, `short`, `avoid`
+   or `exit`. A `short`-horizon idea needs a dated catalyst and `until`, at
+   most six months out. A `long`-horizon idea is 12-36 months.
 
 How the record scores (desk/ledger.py, never edited by hand): an idea opens
 the first issue that lists it and closes when an issue drops it, turns it the
@@ -203,15 +211,19 @@ example.
                      "sources": ["https://..."]}],
   "ideas": [{
     "ticker": "TICKER", "name": "Company", "currency": "USD", "layer": "foundry",
-    "verdict": "buy|hold|avoid|exit", "horizon": "long|short", "until": "YYYY-MM-DD (short only)",
+    "verdict": "buy|hold|short|avoid|exit", "horizon": "long|short", "until": "YYYY-MM-DD (short only)",
     "confidence": "low|medium|high",
+    "expression": "optional: shares / calls / puts / futures (research support, never sizing)",
     "assumes": "what today's price implies, in numbers",
     "think": "where we differ, and why",
     "whyNow": "the catalyst and its date",
     "exitIf": "the fact or price that ends it",
     "nextCheck": {"date": "YYYY-MM-DD", "what": "...", "threshold": "good / bad", "source": "https://..."},
     "buyUpTo": 0, "buyUpToLogic": "the valuation behind it, with the source",
-    "exitBelow": null,
+    "shortAbove": null, "shortAboveLogic": "for short verdict: price floor and logic",
+    "exitBelow": null, "exitAbove": null,
+    "technical": {"trend": "up|down|range", "summary": "price vs 50/200-day and key structure"},
+    "narrative": {"story": "what the market is obsessing over", "playbook": [{"if": "...", "then": "..."}]},
     "crowd": "quiet|building|crowded", "crowdWhy": "...",
     "forecasts": [{"q": "...", "p": 0.6, "base": 0.4, "by": "YYYY-MM-DD", "source": "https://..."}],
     "valuation": {"text": "...", "source": "https://..."},
@@ -239,27 +251,37 @@ idea carries the operator's capped exits as
 Give every calendar item for a listed name its `ticker`; the daily check uses
 it. Hyperscaler results (MSFT, GOOGL, AMZN, META, ORCL) get a ticker too.
 
-### The model fund (since 6 Dec 2026)
+### The model fund (Long/Short paper fund, upgraded 17 Dec 2026)
 
 Every weekly, monthly and brief issue carries `fund`: target weights in % of
-a paper fund. The record moves the fund to them at the first SMH close after
-the issue and scores it against SMH (return and worst fall). Percentages only:
-never an amount, a share count or "your holdings".
+a **Long/Short paper fund**. The record moves the fund to them at the first
+SMH close after the issue and scores it against SMH (return, worst fall, and
+long vs short book attribution). Percentages only: never an amount, a share
+count or "your holdings".
 
-- Holdings are SMH (the core) and ideas marked `buy` or `hold` in the same
-  issue. Avoid and exit names hold 0%. `build.py` refuses anything else.
-- One name is capped at 15%; short-term ideas together at 20%. Weights plus
-  `cash` add to 100.
-- Buy only at or under the buy-up-to price: above it, the target waits and
-  the `direction` says "add under <price>". A `hold` is not added to.
+- **Long side (`"side": "long"`, default):** SMH (the core) and ideas marked
+  `buy` or `hold` in the same issue. One single-stock long is capped at 15%
+  (SMH exempt).
+- **Short side (`"side": "short"`):** SMH or ideas marked `short`, `avoid` or
+  `exit` in the same issue. One single-stock short is capped at 15%; total
+  short book is capped at 40%.
+- **Gross & cash:** `sum(long weights) + sum(short weights) + cash = 100%`
+  (short weights reserve equal collateral and earn `-1x` the stock's return).
+  Short-horizon ideas (long or short) together cap at 20%.
+- **Liquid US/global first:** Prefer liquid US/global names tradable via
+  shares, options, or futures. Use Taiwan monthly sales as factory proof;
+  rotate out of existing Taiwan-listed fund positions naturally when better
+  liquid expressions or exit triggers appear (never rewrite old issues).
+- Buy longs only at or under `buyUpTo`; open shorts only at or above
+  `shortAbove` (or on a clear breakdown/narrative shift). A `hold` is not
+  added to.
 - Cash follows the tide (`decision.txt`): more cash when it is out, less when
-  it is in. Say why in `cashWhy`. The lab found plain monthly buying beat
-  timing rules (Rule 9), so cash is risk control, not a timing edge.
+  it is in. Say why in `cashWhy`. Cash is risk control, not a timing edge.
 - `moves` lists every weight that changed since the last issue with a fund,
-  including a sale to 0% and `"ticker": "CASH"`. No change: an empty list and
+  including a close to 0% and `"ticker": "CASH"`. No change: an empty list and
   a direction that says "No change: <why>".
-- Never force a move. Change a weight only for a sourced fact, a verdict
-  change, a price crossing the buy-up-to, or the tide.
+- Never force a move or a short. Change a weight only for a sourced fact, a
+  verdict change, a price crossing its level, or the tide.
 
 **Monthly mode** adds `"monthly": {"rank": [ideas best to worst against SMH,
 one line each], "postMortems": [one line per idea closed this month: what we

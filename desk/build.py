@@ -230,12 +230,12 @@ def validate_event(ev, name):
 # ---------------------------------------------------------------- the weekly issue (format 3, since 5 Dec 2026)
 
 ISSUE_KINDS = {"weekly", "monthly", "brief", "update"}   # brief: Mon/Wed pre-open copy; update: a copy with one change (the daily check)
-FUND_MAX_NAME, FUND_MAX_SHORT = 15, 20    # model fund: % cap per single name (SMH exempt), % cap on all short-term ideas
-VERDICT = {"buy", "hold", "avoid", "exit"}
+FUND_MAX_NAME, FUND_MAX_SHORT, FUND_MAX_SHORT_BOOK = 15, 20, 40   # % cap per name (SMH exempt), short-term horizon cap, total short-side book cap
+VERDICT = {"buy", "hold", "short", "avoid", "exit"}
 HORIZON = {"long", "short"}
 CROWD = {"quiet", "building", "crowded"}
 TEMP = {"heating", "steady", "cooling", "unknown"}
-ACTION_OF = {"buy": "accumulate", "hold": "accumulate", "avoid": "avoid", "exit": "trim"}   # the old words, for plan.py and the feed
+ACTION_OF = {"buy": "accumulate", "hold": "accumulate", "short": "avoid", "avoid": "avoid", "exit": "trim"}   # the old words, for plan.py and the feed
 
 
 def _num(v):
@@ -280,7 +280,7 @@ def issue_levels(r):
 
 
 def _check_fund(x, name):
-    """The model fund (since 6 Dec 2026): target weights in % of a paper fund."""
+    """The model fund (Long/Short + cash): target weights in % of a paper fund."""
     f = x.get("fund")
     if f is None:
         return []
@@ -290,9 +290,14 @@ def _check_fund(x, name):
         e.append(w + " needs direction: one line on what to do now")
     if not _num(f.get("cash")) or not 0 <= f["cash"] <= 100:
         e.append(w + " cash must be a % from 0 to 100")
-    total, short, seen = f.get("cash") if _num(f.get("cash")) else 0, 0, set()
+    total = f.get("cash") if _num(f.get("cash")) else 0
+    short_hz, short_side, seen = 0, 0, set()
     for r in f.get("weights") or []:
         t, wt = r.get("ticker"), r.get("weight")
+        side = (r.get("side") or "long").lower()
+        if side not in ("long", "short"):
+            e.append("{} {} side {!r} must be long or short".format(w, t, side))
+            continue
         if t in seen:
             e.append("{} {} appears twice".format(w, t))
         seen.add(t)
@@ -300,21 +305,31 @@ def _check_fund(x, name):
             e.append("{} {} weight must be a % above 0".format(w, t))
             continue
         total += wt
+        if side == "short":
+            short_side += wt
         if not r.get("why"):
             e.append("{} {} needs why".format(w, t))
         if t == "SMH":
             continue
         idea = ideas.get(t)
-        if not idea or idea.get("verdict") not in ("buy", "hold"):
-            e.append("{} {} must be SMH or an idea marked buy or hold in this issue".format(w, t))
-        elif wt > FUND_MAX_NAME:
-            e.append("{} {} is {}%; one name is capped at {}%".format(w, t, wt, FUND_MAX_NAME))
+        if side == "long":
+            if not idea or idea.get("verdict") not in ("buy", "hold"):
+                e.append("{} {} (long) must be SMH or an idea marked buy or hold in this issue".format(w, t))
+            elif wt > FUND_MAX_NAME:
+                e.append("{} {} is {}%; one name is capped at {}%".format(w, t, wt, FUND_MAX_NAME))
+        else:
+            if not idea or idea.get("verdict") not in ("short", "avoid", "exit"):
+                e.append("{} {} (short) must be SMH or an idea marked short, avoid or exit in this issue".format(w, t))
+            elif wt > FUND_MAX_NAME:
+                e.append("{} {} short is {}%; one name is capped at {}%".format(w, t, wt, FUND_MAX_NAME))
         if idea and idea.get("horizon") == "short":
-            short += wt
-    if short > FUND_MAX_SHORT:
-        e.append("{} short-term ideas add to {}%; the cap is {}%".format(w, short, FUND_MAX_SHORT))
+            short_hz += wt
+    if short_hz > FUND_MAX_SHORT:
+        e.append("{} short-term ideas add to {}%; the cap is {}%".format(w, short_hz, FUND_MAX_SHORT))
+    if short_side > FUND_MAX_SHORT_BOOK:
+        e.append("{} short book adds to {}%; the cap is {}%".format(w, short_side, FUND_MAX_SHORT_BOOK))
     if abs(total - 100) > 0.5:
-        e.append("{} weights plus cash add to {}%, not 100%".format(w, round(total, 1)))
+        e.append("{} long + short weights plus cash add to {}%, not 100%".format(w, round(total, 1)))
     for m in f.get("moves") or []:
         if not (m.get("ticker") and _num(m.get("from")) and _num(m.get("to")) and m.get("why")):
             e.append("{} move {!r} needs ticker, from, to (%) and why".format(w, m.get("ticker")))
@@ -378,10 +393,16 @@ def validate_issue(x, name):
             e.append("{} needs nextCheck: date (ISO) and what".format(w))
         if r.get("verdict") == "buy" and not _num(r.get("buyUpTo")):
             e.append("{} is a buy and needs buyUpTo, the valuation ceiling".format(w))
+        if r.get("verdict") == "short" and not (_num(r.get("shortAbove")) or _num(r.get("buyUpTo"))):
+            e.append("{} is a short and needs shortAbove (or buyUpTo)".format(w))
         if _num(r.get("buyUpTo")) and not r.get("buyUpToLogic"):
             e.append("{} buyUpTo needs buyUpToLogic".format(w))
+        if _num(r.get("shortAbove")) and not (r.get("shortAboveLogic") or r.get("buyUpToLogic")):
+            e.append("{} shortAbove needs shortAboveLogic (or buyUpToLogic)".format(w))
         if r.get("exitBelow") is not None and not (_num(r.get("exitBelow")) and _num(r.get("buyUpTo")) and r["exitBelow"] < r["buyUpTo"]):
             e.append("{} exitBelow must be a number below buyUpTo".format(w))
+        if r.get("exitAbove") is not None and not _num(r.get("exitAbove")):
+            e.append("{} exitAbove must be a number".format(w))
         if r.get("capped") and not _num(r.get("buyUpTo")):
             e.append("{} capped exits need a buyUpTo".format(w))
         lv = issue_levels(r)
@@ -867,7 +888,132 @@ def scan_for_page():
             "industries": tw.get("industries"), "leads": (tw.get("leads") or [])[:25], "leadCount": len(tw.get("leads") or []),
             "early": tw.get("early"), "memory": sc.get("memory"), "source": tw.get("source"),
             "crowd": [r for r in (sc.get("crowd") or {}).get("rows", []) if r["read"] != "quiet"],
-            "crowdRule": (sc.get("crowd") or {}).get("rule")}
+            "crowdAll": (sc.get("crowd") or {}).get("rows", [])[:40],
+            "crowdRule": (sc.get("crowd") or {}).get("rule"),
+            "hype": sc.get("hype")}
+
+
+def trust_for_page(state, s_now, tape_store, radar_store, roster, issues):
+    """Live feed health & data-integrity summary for the Data Trust Bar."""
+    integ = load_json(STORE / "integrity.json", {"rows": {}})
+    open_suspects = [{"ticker": t, "date": r.get("date"), "reason": r.get("reason")}
+                     for t, r in (integ.get("rows") or {}).items()
+                     if r.get("status") == "open" and r.get("level") == "suspect"]
+    fails = state.get("failures") or {}
+    health = state.get("health") or {}
+    handles = [a["handle"] for a in roster]
+    failed_now = [h for h in handles if (fails.get(h) or 0) > 0]
+    ok_now = len(handles) - len(failed_now)
+    x_status = "ok" if not failed_now else ("warn" if len(failed_now) <= 3 else "err")
+
+    # Taiwan panel completeness for latest complete month
+    tw_entries = [e for e in (tape_store.get("entries") or []) if str(e.get("series", "")).startswith("tw.rev.")]
+    tw_periods = sorted({e.get("period") for e in tw_entries if e.get("period")})
+    tw_latest = tw_periods[-1] if tw_periods else None
+    tw_in = len({e["series"] for e in tw_entries if e.get("period") == tw_latest}) if tw_latest else 0
+    tw_total = len(tape_store.get("panel") or [])
+    cutoff_48h = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+                  - __import__("datetime").timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    tw_recent_probs = [p for p in (tape_store.get("problems") or []) if (p.get("at") or "") >= cutoff_48h]
+    tw_status = "err" if tw_recent_probs else ("ok" if tw_total and tw_in >= tw_total else "warn")
+
+    kr_entries = sorted([e for e in (tape_store.get("entries") or []) if str(e.get("series", "")).startswith("kr.")],
+                        key=lambda x: x.get("date") or "")
+    kr_last = kr_entries[-1] if kr_entries else None
+
+    sec_names = radar_store.get("names") or {}
+    sec_covered = sum(1 for v in sec_names.values() if v.get("covered"))
+    sec_pending = sum(int(v.get("insiderPending") or 0) for v in sec_names.values())
+    sec_status = "ok" if radar_store.get("lastRun") and sec_pending == 0 else ("warn" if radar_store.get("lastRun") else "err")
+
+    px_count = len((s_now or {}).get("prices") or {})
+    px_status = "warn" if open_suspects else ("ok" if px_count else "err")
+
+    return {
+        "built": now_iso(),
+        "prices": {"status": px_status, "asOf": (s_now or {}).get("asOf"), "count": px_count, "suspects": open_suspects},
+        "x": {"status": x_status, "lastRun": state.get("lastRun"), "ok": ok_now, "total": len(handles),
+              "failed": failed_now, "lastAdded": state.get("lastAdded"),
+              "handles": {h: health.get(h) or {"fails": fails.get(h, 0)} for h in handles},
+              "passes": (state.get("passHistory") or [])[-8:]},
+        "tape": {"status": tw_status, "lastRun": tape_store.get("lastRun"), "period": tw_latest,
+                 "in": tw_in, "total": tw_total, "recentProblems": len(tw_recent_probs),
+                 "koreaLast": {"period": kr_last.get("period"), "date": kr_last.get("date"), "yoy": kr_last.get("yoy")} if kr_last else None},
+        "sec": {"status": sec_status, "lastRun": radar_store.get("lastRun"), "covered": sec_covered, "pending": sec_pending},
+        "issue": {"date": issues[-1]["date"], "kind": issues[-1]["kind"]} if issues else None,
+    }
+
+
+def quadrant_for_page(sc, issues, s_now):
+    """Quiet vs. Loud Quadrant points: official supply-chain revenue acceleration
+    (company MOPS speed-up or layer Taiwan basket change) vs. X roster loudness."""
+    if not sc:
+        return []
+    tw = sc.get("taiwan") or {}
+    layer_by = {l["layer"]: l for l in (tw.get("layers") or []) if l.get("change") is not None}
+    lead_by = {r["code"]: r for r in (tw.get("leads") or [])}
+    crowd_by = {r["ticker"]: r for r in (sc.get("crowd") or {}).get("rows", [])}
+    roster_n = (sc.get("crowd") or {}).get("roster") or 11
+
+    guide_text = (SITE / "data.js").read_text(encoding="utf-8")
+    guide = json.loads(guide_text[guide_text.index("{"):].rstrip().rstrip(";"))
+    latest_issue = issues[-1] if issues else {}
+    idea_by = {i["ticker"]: i for i in (latest_issue.get("ideas") or [])}
+    opp_by = {o.get("ticker"): o for o in (latest_issue.get("opportunities") or []) if o.get("ticker")}
+
+    pts, seen = [], set()
+    # 1. Public companies in the guide + active issue ideas + opportunities
+    cands = []
+    for c in guide.get("companies", []):
+        if c.get("listed") is False:
+            continue
+        cands.append({"ticker": c["ticker"], "name": c["name"], "layer": c["layer"], "hq": c.get("hq", "")})
+    for t, idea in idea_by.items():
+        if not any(x["ticker"] == t for x in cands):
+            cands.append({"ticker": t, "name": idea["name"], "layer": idea.get("layer") or "", "hq": ""})
+    for t, opp in opp_by.items():
+        if not any(x["ticker"] == t for x in cands):
+            cands.append({"ticker": t, "name": opp["name"], "layer": opp.get("layer") or "", "hq": ""})
+
+    for c in cands:
+        t, lid = c["ticker"], c["layer"]
+        if t in seen:
+            continue
+        code = t.split(".")[0] if t.endswith((".TW", ".TWO")) else None
+        lead = lead_by.get(code) if code else None
+        lay = layer_by.get(lid)
+        if lead:
+            accel, basis = lead["accel"], "company"
+            g3 = lead["g3"]
+        elif lay:
+            accel, basis = lay["change"], "layer"
+            g3 = lay.get("g3")
+        else:
+            continue
+        cr = crowd_by.get(t) or {"accounts14": 0, "mentions14": 0, "before14": 0.0, "read": "quiet"}
+        acc = cr["accounts14"]
+        # Quadrant classification: quiet (<=3 accounts) vs loud (4+); accelerating (>=5 pts) vs slowing/steady (<5)
+        if accel >= 5 and acc <= 3:
+            quad = "hunt"
+        elif accel >= 5 and acc >= 4:
+            quad = "crowd-hot"
+        elif accel < 5 and acc >= 4:
+            quad = "crowd-fade"
+        else:
+            quad = "quiet-cool"
+        verdict = idea_by[t]["verdict"] if t in idea_by else ("opp" if t in opp_by else None)
+        px_info = (s_now.get("prices") or {}).get(t) or {}
+        pts.append({
+            "ticker": t, "name": c["name"], "layer": lid, "hq": c["hq"],
+            "isUS": "." not in t, "verdict": verdict,
+            "accel": round(float(accel), 1), "g3": round(float(g3), 1) if g3 is not None else None,
+            "basis": basis, "accounts14": acc, "mentions14": cr["mentions14"],
+            "before14": cr["before14"], "crowd": cr["read"], "roster": roster_n,
+            "quad": quad, "price": px_info.get("price"), "currency": px_info.get("currency"),
+        })
+        seen.add(t)
+    pts.sort(key=lambda x: (-x["accel"], x["accounts14"]))
+    return pts
 
 
 def weekly_moves():
@@ -961,6 +1107,9 @@ def main():
     quotes = {t: {"price": px(s_now, t), "currency": cur(s_now, t)} for t in sorted(wanted) if px(s_now, t) is not None}
 
     state = load_json(STATE_FILE, {})
+    sc_raw = load_json(STORE / "scan.json", None)
+    issue_hist = [{k: x.get(k) for k in ("date", "kind", "headline", "changed", "fund", "ideas", "opportunities", "chain", "calendar")
+                   if k in x} for x in issues]
     desk = {"quotes": quotes, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "collectorLastRun": state.get("lastRun"),
             "analysts": roster, "memos": memos, "events": events, "calls": mark(calls, s_now), "bench": BENCH,
             "changes": issue_changes(issues[-1], record, events) if led and led[0].get("issue") else
@@ -974,6 +1123,9 @@ def main():
             "issue": issues[-1] if issues else None,
             "weekly": next((x for x in reversed(issues) if x["kind"] in ("weekly", "monthly")), None),   # chain and opportunities live here
             "issues": [{"date": x["date"], "kind": x["kind"], "headline": x.get("headline")} for x in issues][::-1],
+            "issueHistory": issue_hist,
+            "trust": trust_for_page(state, s_now, tape_store, radar_store, roster, issues),
+            "quadrant": quadrant_for_page(sc_raw, issues, s_now),
             "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
     (SITE / "desk.js").write_text(
         "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"

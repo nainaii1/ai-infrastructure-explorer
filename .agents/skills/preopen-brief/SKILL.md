@@ -46,8 +46,9 @@ second opinion. It may say "look at <name> on Saturday" in `changed`.
 ## 3. Set the fund
 
 Follow "The model fund" in `.agents/skills/weekly-update/SKILL.md` step 6:
-SMH plus buy and hold ideas, 15% cap per name, 20% on short-term ideas, cash
-by the tide, buy only at or under the buy-up-to, every changed weight in
+Long + Short + cash = 100% (SMH plus buy/hold longs and short/avoid/exit shorts,
+15% cap per single name, 40% cap on short book, 20% cap on short-horizon ideas,
+cash by the tide, prefer liquid US/global tickers), every changed weight in
 `moves`. "No change: <why>" is a good answer.
 
 ## 4. Write `desk/memos/issues/<date>.json`

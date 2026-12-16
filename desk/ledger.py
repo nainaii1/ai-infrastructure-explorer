@@ -41,7 +41,7 @@ LEDGER = STORE / "ledger.json"
 BENCH = "SMH"
 FREEZE = "2026-12-05"           # the last legacy memo; the new record starts from the first issue
 POSITIVE = {"buy", "hold"}
-NEGATIVE = {"avoid", "exit"}
+NEGATIVE = {"short", "avoid", "exit"}
 
 
 def direction(verdict):
@@ -344,10 +344,13 @@ def nav(ideas, px):
 
 
 def fund(issues, px):
-    """The model fund: rebalance to each issue's target weights at the first
-    SMH close after the issue, hold (and drift) until the next. Weights of a
-    name without daily closes sit in cash and are named in leftOut. Local
-    currency, no FX, no costs. Percentages only, never an amount."""
+    """The model fund (Long/Short + cash): rebalance to each issue's target
+    weights at the first SMH close after the issue, hold (and drift) until the
+    next. Each weight row has side 'long' (default) or 'short'; long + short +
+    cash = 100%. Longs hold shares u = alloc/p; shorts hold collateral alloc and
+    earn -1x the stock's return (val = alloc * max(0, 2 - p_now / p_entry)).
+    Weights of a name without daily closes sit in cash and are named in leftOut.
+    Local currency, no FX, no costs. Percentages only, never an amount."""
     plans = [(x["date"], x["fund"]) for x in sorted(issues, key=lambda x: x["date"]) if x.get("fund")]
     if not plans or not px.bars.get(BENCH):
         return None
@@ -358,21 +361,51 @@ def fund(issues, px):
         out["note"] = "waits for its first close after {}".format(plans[0][0])
         return out
     price = lambda t, d: (px.asof(t, d) or (None, None))[1]
-    units, cash, v, b0, path, pi, left = {}, 1.0, 1.0, None, [], 0, set()
+    longs, shorts = {}, {}   # longs: {t: units}; shorts: {t: (alloc, entry_price)}
+    cash, v, b0, path, pi, left = 1.0, 1.0, None, [], 0, set()
+    long_pnl, short_pnl = 0.0, 0.0
+    prev_long_val, prev_short_val = {}, {}
+
+    def leg_val(d):
+        lv = {t: u * (price(t, d) or 0) for t, u in longs.items()}
+        sv = {}
+        for t, (alloc, p0) in shorts.items():
+            p1 = price(t, d)
+            sv[t] = max(0.0, alloc * (2.0 - p1 / p0)) if p1 and p0 else alloc
+        return lv, sv
+
     for d in days:
-        v = cash + sum(u * (price(t, d) or 0) for t, u in units.items()) if units or path else 1.0
+        if longs or shorts or path:
+            lv, sv = leg_val(d)
+            for t, val in lv.items():
+                if t in prev_long_val:
+                    long_pnl += val - prev_long_val[t]
+            for t, val in sv.items():
+                if t in prev_short_val:
+                    short_pnl += val - prev_short_val[t]
+            v = cash + sum(lv.values()) + sum(sv.values())
+            prev_long_val, prev_short_val = lv, sv
+        else:
+            v = 1.0
         if pi < len(plans) and plans[pi][0] < d:
             while pi + 1 < len(plans) and plans[pi + 1][0] < d:
                 pi += 1
             plan = plans[pi][1]
-            units, cash = {}, v * float(plan.get("cash") or 0) / 100
+            longs, shorts = {}, {}
+            cash = v * float(plan.get("cash") or 0) / 100.0
             for w in plan.get("weights", []):
+                side = (w.get("side") or "long").lower()
+                alloc = v * float(w["weight"]) / 100.0
                 p = price(w["ticker"], d) if px.bars.get(w["ticker"]) else None
                 if p:
-                    units[w["ticker"]] = v * w["weight"] / 100 / p
+                    if side == "short":
+                        shorts[w["ticker"]] = (alloc, p)
+                    else:
+                        longs[w["ticker"]] = alloc / p
                 else:
-                    cash += v * w["weight"] / 100
+                    cash += alloc
                     left.add(w["ticker"])
+            prev_long_val, prev_short_val = leg_val(d)
             out["rebalances"].append({"date": d, "issue": plans[pi][0]})
             pi += 1
         b = price(BENCH, d)
@@ -387,11 +420,27 @@ def fund(issues, px):
         return round(100 * dd, 1)
 
     last = days[-1]
-    now = {t: round(100 * u * (price(t, last) or 0) / v, 1) for t, u in units.items()} if v else {}
-    out.update(start=path[0][0], days=len(path) - 1, ret=round(100 * (path[-1][1] - 1), 1),
-               benchRet=round(100 * (path[-1][2] - 1), 1), worst=worst([x[1] for x in path]),
-               benchWorst=worst([x[2] for x in path]), path=path, leftOut=sorted(left),
-               now={"cash": round(100 * cash / v, 1) if v else None, "weights": now})
+    lv_last, sv_last = leg_val(last)
+    now_w = {}
+    for t, val in lv_last.items():
+        now_w[t] = round(100 * val / v, 1) if v else 0.0
+    now_s = {}
+    for t, val in sv_last.items():
+        now_s[t] = round(100 * val / v, 1) if v else 0.0
+    long_exp = round(sum(now_w.values()), 1)
+    short_exp = round(sum(now_s.values()), 1)
+    out.update(
+        start=path[0][0], days=len(path) - 1,
+        ret=round(100 * (path[-1][1] - 1), 1),
+        benchRet=round(100 * (path[-1][2] - 1), 1),
+        worst=worst([x[1] for x in path]),
+        benchWorst=worst([x[2] for x in path]),
+        path=path, leftOut=sorted(left),
+        attribution={"longPts": round(100 * long_pnl, 1), "shortPts": round(100 * short_pnl, 1)},
+        exposure={"long": long_exp, "short": short_exp,
+                  "gross": round(long_exp + short_exp, 1), "net": round(long_exp - short_exp, 1)},
+        now={"cash": round(100 * cash / v, 1) if v else None, "weights": now_w, "shorts": now_s},
+    )
     return out
 
 
