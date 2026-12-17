@@ -41,7 +41,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 import tape
-from common import DESK, POSTS_DIR, SITE, STORE, load_json, now_iso, save_json
+from common import DESK, POSTS_DIR, SITE, STATE_FILE, STORE, load_json, now_iso, save_json
 
 SCAN = STORE / "scan.json"
 CACHE = STORE / "scan"
@@ -223,9 +223,12 @@ def taiwan(today, offline=False):
         g3, p3 = sum(yc[:3]) / 3, sum(yc[3:]) / 3
         if r["cur"] < MIN_NOW or not base or base < MIN_BASE or min(ys[:3]) <= 0 or g3 < GROWTH or g3 - p3 < SPEEDUP:
             continue
+        # Unified growth-multiple acceleration (matches layer basket math: ((1+g3)/(1+p3) - 1)*100)
+        g3_raw, p3_raw = sum(ys[:3]) / 3, sum(ys[3:]) / 3
+        mult_ch = 100.0 * ((1.0 + g3_raw / 100.0) / (1.0 + p3_raw / 100.0) - 1.0) if p3_raw > -100 else 0.0
         leads.append({"code": code, "zh": r["zh"], "industry": INDUSTRIES[r["ind"]], "board": r["board"],
                       "revenueNTm": round(r["cur"] / 1000.0), "yoy": [round(v, 1) for v in ys[:3]],
-                      "g3": round(g3, 1), "accel": round(g3 - p3, 1)})
+                      "g3": round(g3, 1), "accel": round(g3 - p3, 1), "change": round(mult_ch, 1)})
     leads.sort(key=lambda x: -x["accel"])
     layers = []
     for lid, basket in LAYERS.items():
@@ -275,14 +278,35 @@ def _name_re(n):
     return _NAME_RE[n]
 
 
+# Lightweight polarity terms for X sentiment tilt (information only, not tested)
+BULL_RE = re.compile(r"\b(?:long|bull(?:ish)?|buy(?:ing)?|beat|raise|accelerat|undervalued|upside|breakout|strong|backlog|sold out|shortage)\b", re.I)
+BEAR_RE = re.compile(r"\b(?:short(?:ing)?|bear(?:ish)?|sell(?:ing)?|miss|cut|slow(?:ing|down)?|overvalued|downside|bubble|peak|glut|headwind|delay|cancel|overbought|puts?)\b", re.I)
+
+
+def _sentiment(text):
+    b = len(BULL_RE.findall(text or ""))
+    s = len(BEAR_RE.findall(text or ""))
+    return (1 if b > s else 0), (1 if s > b else 0)
+
+
+def _healthy_handles(roster):
+    """Handles that have not failed >=2 consecutive runs in state.json."""
+    fails = (load_json(STATE_FILE, {}) or {}).get("failures") or {}
+    all_h = {h.lower() for h in roster}
+    dead = {h.lower() for h in roster if (fails.get(h) or 0) >= 2}
+    healthy = all_h - dead
+    return all_h, healthy, sorted(dead)
+
+
 def crowd(today, roster):
-    handles = {h.lower() for h in roster}
+    handles, healthy, dead = _healthy_handles(roster)
+    eff_roster = max(1, len(healthy))
     start = today - timedelta(days=14 + 56)
     posts = []
     for f in sorted(glob.glob(str(POSTS_DIR / "posts-*.json"))):
         if f[-12:-5] >= start.strftime("%Y-%m"):
             posts += load_json(f, [])
-    recent, base = {}, {}
+    recent, base, m72, m24, sent = {}, {}, {}, {}, {}
     seen = set()
     for p in posts:
         who = (p.get("repostedBy") or p.get("author") or "").lower()
@@ -290,101 +314,137 @@ def crowd(today, roster):
             continue
         seen.add(p.get("id"))
         try:
-            d = datetime.strptime((p.get("postedAt") or p.get("savedAt") or "")[:10], "%Y-%m-%d").date()
-        except ValueError:
-            continue
-        if d > today or d < start:
-            continue
-        box = recent if d > today - timedelta(days=14) else base
-        text = p.get("text") or ""
-        hits = set(CASHTAG.findall(text)) - NOT_TICKERS
-        hits |= {t for t, names in ALIASES.items() if any(_name_re(n).search(text) for n in names)}
-        for t in hits:
-            box.setdefault(t, []).append(who)
-    rows = []
-    for t in set(recent) | set(base):
-        r, b = recent.get(t, []), base.get(t, [])
-        acc, rate = len(set(r)), len(b) / 4.0              # the 8 weeks before, per 14 days
-        if acc >= 5:
-            read = "crowded"
-        elif acc >= 2 and len(r) >= 2 * rate + 1:
-            read = "building"
-        else:
-            read = "quiet"
-        rows.append({"ticker": t, "mentions14": len(r), "accounts14": acc, "before14": round(rate, 1),
-                     "read": read, "new": acc >= 2 and not b})
-    rows.sort(key=lambda x: (-x["accounts14"], -x["mentions14"]))
-    return {"asOf": today.isoformat(), "roster": len(handles), "rows": rows,
-            "rule": "crowded: 5+ of the roster's accounts in 14 days; building: 2+ accounts and mentions at least double "
-                    "the 8 weeks before (plus one); quiet: the rest. Cashtags and the names in scan.ALIASES, in the analysts' "
-                    "own posts and reposts. Not tested."}
-
-
-def hype_radar(today, roster):
-    """Most talked-about private/pre-IPO AI narrative drivers (Anthropic, OpenAI,
-    xAI, DeepSeek, ByteDance) counted across the X roster over the last 14 days
-    vs the 8 weeks before, with recent public post snippets (never paid posts)."""
-    handles = {h.lower() for h in roster}
-    start = today - timedelta(days=14 + 56)
-    posts = []
-    for f in sorted(glob.glob(str(POSTS_DIR / "posts-*.json"))):
-        if f[-12:-5] >= start.strftime("%Y-%m"):
-            posts += load_json(f, [])
-    recent, base, samples = {}, {}, {}
-    seen = set()
-    for p in posts:
-        who = (p.get("repostedBy") or p.get("author") or "").lower()
-        if who not in handles or p.get("id") in seen:
-            continue
-        seen.add(p.get("id"))
-        try:
-            d = datetime.strptime((p.get("postedAt") or p.get("savedAt") or "")[:10], "%Y-%m-%d").date()
+            d = datetime.strptime((p.get("postedAt") or p.get("collectedAt") or p.get("savedAt") or "")[:10], "%Y-%m-%d").date()
         except ValueError:
             continue
         if d > today or d < start:
             continue
         is_recent = d > today - timedelta(days=14)
+        box = recent if is_recent else base
+        text = p.get("text") or ""
+        hits = set(CASHTAG.findall(text)) - NOT_TICKERS
+        hits |= {t for t, names in ALIASES.items() if any(_name_re(n).search(text) for n in names)}
+        bu, be = _sentiment(text) if is_recent else (0, 0)
+        age = (today - d).days
+        for t in hits:
+            box.setdefault(t, []).append(who)
+            if is_recent:
+                if age <= 3:
+                    m72[t] = m72.get(t, 0) + 1
+                if age <= 1:
+                    m24[t] = m24.get(t, 0) + 1
+                sb = sent.setdefault(t, [0, 0])
+                sb[0] += bu
+                sb[1] += be
+    rows = []
+    # Scale crowded threshold proportionally if feeds are offline, minimum 4
+    crowd_bar = max(4, round(5 * eff_roster / max(1, len(handles))))
+    for t in set(recent) | set(base):
+        r, b = recent.get(t, []), base.get(t, [])
+        acc, rate = len(set(r)), len(b) / 4.0              # the 8 weeks before, per 14 days
+        if acc >= crowd_bar:
+            read = "crowded"
+        elif acc >= 2 and len(r) >= 2 * rate + 1:
+            read = "building"
+        else:
+            read = "quiet"
+        bu, be = sent.get(t, [0, 0])
+        pol = "bull" if bu >= be + 2 and bu > 0 else ("bear" if be >= bu + 2 and be > 0 else ("mixed" if bu + be > 0 else "neutral"))
+        rows.append({"ticker": t, "mentions14": len(r), "mentions72h": m72.get(t, 0), "mentions24h": m24.get(t, 0),
+                     "accounts14": acc, "before14": round(rate, 1), "bull14": bu, "bear14": be, "polarity": pol,
+                     "read": read, "new": acc >= 2 and not b})
+    rows.sort(key=lambda x: (-x["accounts14"], -x["mentions14"]))
+    return {"asOf": today.isoformat(), "roster": len(handles), "healthyRoster": eff_roster, "degraded": dead,
+            "crowdBar": crowd_bar, "rows": rows,
+            "rule": "crowded: {}+ of {} healthy accounts in 14 days; building: 2+ accounts and mentions at least double "
+                    "the 8 weeks before (plus one); quiet: the rest. Cashtags and the names in scan.ALIASES, in the analysts' "
+                    "own posts and reposts. Not tested.".format(crowd_bar, eff_roster)}
+
+
+def hype_radar(today, roster):
+    """Most talked-about AI lab / IPO narrative drivers (Anthropic $ANT, OpenAI,
+    xAI, DeepSeek, ByteDance) counted across the X roster over the last 14 days
+    vs the 8 weeks before, with 72h velocity, sentiment tilt, and recent public
+    post snippets (never paid posts)."""
+    handles, healthy, dead = _healthy_handles(roster)
+    eff_roster = max(1, len(healthy))
+    start = today - timedelta(days=14 + 56)
+    posts = []
+    for f in sorted(glob.glob(str(POSTS_DIR / "posts-*.json"))):
+        if f[-12:-5] >= start.strftime("%Y-%m"):
+            posts += load_json(f, [])
+    recent, base, m72, sent, samples = {}, {}, {}, {}, {}
+    seen = set()
+    for p in posts:
+        who = (p.get("repostedBy") or p.get("author") or "").lower()
+        if who not in handles or p.get("id") in seen:
+            continue
+        seen.add(p.get("id"))
+        try:
+            d = datetime.strptime((p.get("postedAt") or p.get("collectedAt") or p.get("savedAt") or "")[:10], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if d > today or d < start:
+            continue
+        is_recent = d > today - timedelta(days=14)
+        age = (today - d).days
         text = p.get("text") or ""
         tags = set(CASHTAG.findall(text))
+        bu, be = _sentiment(text) if is_recent else (0, 0)
         for drv in NARRATIVE_DRIVERS:
             if (tags & set(drv.get("cashtags") or [])) or any(_name_re(term).search(text) for term in drv["terms"]):
                 did = drv["id"]
                 (recent if is_recent else base).setdefault(did, []).append(who)
-                if is_recent and not p.get("paid") and p.get("via") != "telegram" and len(text.strip()) >= 35:
-                    samples.setdefault(did, []).append({
-                        "date": d.isoformat(), "handle": p.get("author") or who,
-                        "text": text.strip().replace("\n", " ")[:180], "url": p.get("url"),
-                    })
+                if is_recent:
+                    if age <= 3:
+                        m72[did] = m72.get(did, 0) + 1
+                    sb = sent.setdefault(did, [0, 0])
+                    sb[0] += bu
+                    sb[1] += be
+                    if not p.get("paid") and p.get("via") != "telegram" and len(text.strip()) >= 35:
+                        samples.setdefault(did, []).append({
+                            "id": p.get("id"), "date": d.isoformat(), "handle": p.get("author") or who,
+                            "text": text.strip().replace("\n", " ")[:180], "url": p.get("url"),
+                        })
     out = []
+    used_snips = set()
+    crowd_bar = max(4, round(5 * eff_roster / max(1, len(handles))))
     for drv in NARRATIVE_DRIVERS:
         did = drv["id"]
         r, b = recent.get(did, []), base.get(did, [])
         acc, rate = len(set(r)), len(b) / 4.0
-        if acc >= 5:
+        if acc >= crowd_bar:
             read = "crowded"
         elif acc >= 2 and len(r) >= 2 * rate + 1:
             read = "building"
         else:
             read = "quiet"
         delta = round(100 * (len(r) / rate - 1), 0) if rate >= 1 else (100 if len(r) >= 2 else 0)
+        bu, be = sent.get(did, [0, 0])
+        pol = "bull" if bu >= be + 2 and bu > 0 else ("bear" if be >= bu + 2 and be > 0 else ("mixed" if bu + be > 0 else "neutral"))
         snips = sorted(samples.get(did, []), key=lambda x: x["date"], reverse=True)
-        # keep at most one snippet per handle, newest 3
+        # Keep at most one snippet per handle, prefer snippets not already shown on another driver
         picked, seen_h = [], set()
-        for s in snips:
-            if s["handle"] in seen_h:
-                continue
-            seen_h.add(s["handle"])
-            picked.append(s)
-            if len(picked) >= 3:
-                break
+        for pass_unique in (True, False):
+            for s in snips:
+                if len(picked) >= 3:
+                    break
+                if s["handle"] in seen_h:
+                    continue
+                if pass_unique and s.get("id") in used_snips:
+                    continue
+                seen_h.add(s["handle"])
+                used_snips.add(s.get("id"))
+                picked.append({k: s[k] for k in ("date", "handle", "text", "url")})
         out.append({
             "id": did, "name": drv["name"], "ticker": drv.get("ticker"), "stage": drv["stage"],
             "proxies": drv["proxies"], "why": drv["why"],
-            "mentions14": len(r), "accounts14": acc, "before14": round(rate, 1),
-            "deltaPct": delta, "read": read, "samples": picked,
+            "mentions14": len(r), "mentions72h": m72.get(did, 0), "accounts14": acc,
+            "before14": round(rate, 1), "deltaPct": delta,
+            "bull14": bu, "bear14": be, "polarity": pol, "read": read, "samples": picked,
         })
     out.sort(key=lambda x: (-x["mentions14"], -x["accounts14"]))
-    return {"asOf": today.isoformat(), "roster": len(handles), "drivers": out}
+    return {"asOf": today.isoformat(), "roster": len(handles), "healthyRoster": eff_roster, "degraded": dead, "drivers": out}
 
 
 # ---------------------------------------------------------------- the guide + output

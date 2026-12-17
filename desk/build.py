@@ -230,7 +230,7 @@ def validate_event(ev, name):
 # ---------------------------------------------------------------- the weekly issue (format 3, since 5 Dec 2026)
 
 ISSUE_KINDS = {"weekly", "monthly", "brief", "update"}   # brief: Mon/Wed pre-open copy; update: a copy with one change (the daily check)
-FUND_MAX_NAME, FUND_MAX_SHORT, FUND_MAX_SHORT_BOOK = 15, 20, 40   # % cap per name (SMH exempt), short-term horizon cap, total short-side book cap
+FUND_MAX_NAME, FUND_MAX_SHORT, FUND_MAX_SHORT_BOOK, FUND_MAX_GROSS = 15, 20, 40, 130   # single-name, short-horizon, short-book, and gross caps (%)
 VERDICT = {"buy", "hold", "short", "avoid", "exit"}
 HORIZON = {"long", "short"}
 CROWD = {"quiet", "building", "crowded"}
@@ -290,8 +290,8 @@ def _check_fund(x, name):
         e.append(w + " needs direction: one line on what to do now")
     if not _num(f.get("cash")) or not 0 <= f["cash"] <= 100:
         e.append(w + " cash must be a % from 0 to 100")
-    total = f.get("cash") if _num(f.get("cash")) else 0
-    short_hz, short_side, seen = 0, 0, set()
+    cash_val = f.get("cash") if _num(f.get("cash")) else 0
+    long_side, short_hz, short_side, seen = 0, 0, 0, set()
     for r in f.get("weights") or []:
         t, wt = r.get("ticker"), r.get("weight")
         side = (r.get("side") or "long").lower()
@@ -304,9 +304,10 @@ def _check_fund(x, name):
         if not _num(wt) or wt <= 0:
             e.append("{} {} weight must be a % above 0".format(w, t))
             continue
-        total += wt
         if side == "short":
             short_side += wt
+        else:
+            long_side += wt
         if not r.get("why"):
             e.append("{} {} needs why".format(w, t))
         if t == "SMH":
@@ -328,8 +329,15 @@ def _check_fund(x, name):
         e.append("{} short-term ideas add to {}%; the cap is {}%".format(w, short_hz, FUND_MAX_SHORT))
     if short_side > FUND_MAX_SHORT_BOOK:
         e.append("{} short book adds to {}%; the cap is {}%".format(w, short_side, FUND_MAX_SHORT_BOOK))
-    if abs(total - 100) > 0.5:
-        e.append("{} long + short weights plus cash add to {}%, not 100%".format(w, round(total, 1)))
+    gross = long_side + short_side
+    if gross > FUND_MAX_GROSS:
+        e.append("{} gross exposure is {}%; the cap is {}%".format(w, round(gross, 1), FUND_MAX_GROSS))
+    # Valid accounting: either cash-backed (longs + shorts + cash = 100%) or pair-trade (longs + cash = 100%, shorts unfunded up to gross cap)
+    cash_backed = abs((long_side + short_side + cash_val) - 100) <= 0.5
+    pair_mode = short_side > 0 and abs((long_side + cash_val) - 100) <= 0.5
+    if not (cash_backed or pair_mode):
+        e.append("{} weights plus cash must add to 100% (or longs + cash = 100% in L/S pair mode; got {}% L, {}% S, {}% cash)".format(
+            w, round(long_side, 1), round(short_side, 1), round(cash_val, 1)))
     for m in f.get("moves") or []:
         if not (m.get("ticker") and _num(m.get("from")) and _num(m.get("to")) and m.get("why")):
             e.append("{} move {!r} needs ticker, from, to (%) and why".format(w, m.get("ticker")))
@@ -843,8 +851,11 @@ def signals_feed(latest, think, levels, s_now, watch, fil=None, tape_rows=None, 
         "schemaVersion": SCHEMA, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "memoDate": latest["date"],
         "tide": {k: td.get(k) for k in ("state", "bench", "price", "asOf", "ma50", "ma200", "above50", "counted", "text", "rule")},
         "tickers": tickers, "tape": tape_rows or [], "bottleneckMap": None,
-        "fund": None if not fund else {"from": fund["date"], "direction": fund["fund"].get("direction"), "cash": fund["fund"].get("cash"),
-                                       "weights": {w["ticker"]: w["weight"] for w in fund["fund"].get("weights", [])}},
+        "fund": None if not fund else {
+            "from": fund["date"], "direction": fund["fund"].get("direction"), "cash": fund["fund"].get("cash"),
+            "weights": {w["ticker"]: w["weight"] for w in fund["fund"].get("weights", []) if (w.get("side") or "long") != "short"},
+            "shorts": {w["ticker"]: w["weight"] for w in fund["fund"].get("weights", []) if w.get("side") == "short"},
+        },
         "notices": [{"date": n.get("date"), "ticker": n.get("ticker"), "kind": n["key"].split("|")[0], "text": n.get("text")}
                     for n in think.get("notices") or []],
     }
@@ -883,22 +894,120 @@ def scan_for_page():
     sc = load_json(STORE / "scan.json", None)
     if not sc:
         return None
-    tw = sc.get("taiwan") or {}
+    tw, cr = sc.get("taiwan") or {}, sc.get("crowd") or {}
     return {"built": sc.get("built"), "months": tw.get("months"), "partial": tw.get("partial"), "layers": tw.get("layers"),
             "industries": tw.get("industries"), "leads": (tw.get("leads") or [])[:25], "leadCount": len(tw.get("leads") or []),
             "early": tw.get("early"), "memory": sc.get("memory"), "source": tw.get("source"),
-            "crowd": [r for r in (sc.get("crowd") or {}).get("rows", []) if r["read"] != "quiet"],
-            "crowdAll": (sc.get("crowd") or {}).get("rows", [])[:40],
-            "crowdRule": (sc.get("crowd") or {}).get("rule"),
+            "crowd": [r for r in cr.get("rows", []) if r["read"] != "quiet"],
+            "crowdAll": cr.get("rows", [])[:40],
+            "crowdBar": cr.get("crowdBar", 5), "healthyRoster": cr.get("healthyRoster", cr.get("roster", 11)),
+            "degraded": cr.get("degraded") or [],
+            "crowdRule": cr.get("rule"),
             "hype": sc.get("hype")}
 
 
-def trust_for_page(state, s_now, tape_store, radar_store, roster, issues):
+def bar_audit(hist, issues):
+    """Audit daily history.json bars for unexplained >50% single-session jumps
+    (not in common.SPLITS) and staleness (>10 days old on active ideas/SMH)."""
+    today_d = __import__("datetime").date.today()
+    active = {BENCH} | ({r["ticker"] for r in (issues[-1].get("ideas") or [])} if issues else set())
+    flags = []
+    for t, bars in (hist or {}).items():
+        if not bars or len(bars) < 2:
+            continue
+        splits = {d for d, _ in SPLITS.get(t, [])}
+        # Check last 60 sessions for unexplained >50% 1-day jumps
+        recent = bars[-60:]
+        for i in range(1, len(recent)):
+            d0, p0 = recent[i - 1]
+            d1, p1 = recent[i]
+            if p0 and p1 and d1 not in splits:
+                ratio = p1 / p0
+                if ratio >= 1.5 or ratio <= 0.5:
+                    flags.append({"ticker": t, "date": d1, "kind": "jump",
+                                  "reason": "1-day bar jump {:+.0f}% ({} -> {})".format((ratio - 1) * 100, p0, p1)})
+                    break
+        if t in active:
+            last_d = __import__("datetime").date.fromisoformat(bars[-1][0])
+            age = (today_d - last_d).days
+            if age > 10:
+                flags.append({"ticker": t, "date": bars[-1][0], "kind": "stale",
+                              "reason": "daily bar {} days old (last {})".format(age, bars[-1][0])})
+    return flags
+
+
+def tech_metrics(data, hist, s_now, bench=BENCH):
+    """Live technical indicators from daily bars: 1D/5D/20D return, ATR(14) %,
+    RSI(14), 20D relative strength vs SMH (pts), and % distance vs SMA50/200."""
+    def closes_of(t):
+        h = list((hist or {}).get(t) or [])
+        q = ((s_now or {}).get("prices") or {}).get(t) or {}
+        qd = ((s_now or {}).get("asOf") or "")[:10]
+        if h and q.get("price") is not None and qd and qd > h[-1][0] and abs(float(q["price"]) - float(h[-1][1])) > 1e-6:
+            h.append([qd, q["price"]])
+        return h
+
+    b_cls = closes_of(bench)
+    b_ret20 = (b_cls[-1][1] / b_cls[-21][1] - 1) * 100 if len(b_cls) >= 21 and b_cls[-21][1] else None
+    out = {}
+    for t in set(hist or {}) | set(data or {}):
+        cs = closes_of(t)
+        if len(cs) < 2:
+            continue
+        vs = [x[1] for x in cs if x[1]]
+        if len(vs) < 2:
+            continue
+        last = vs[-1]
+        c1 = round((last / vs[-2] - 1) * 100, 1) if vs[-2] else None
+        c5 = round((last / vs[-6] - 1) * 100, 1) if len(vs) >= 6 and vs[-6] else None
+        c20 = round((last / vs[-21] - 1) * 100, 1) if len(vs) >= 21 and vs[-21] else None
+        rs20 = round(c20 - b_ret20, 1) if (c20 is not None and b_ret20 is not None and t != bench) else None
+        # Wilder RSI(14)
+        rsi = None
+        if len(vs) >= 15:
+            diffs = [vs[i] - vs[i - 1] for i in range(-14, 0)]
+            gains = sum(d for d in diffs if d > 0) / 14.0
+            losses = sum(-d for d in diffs if d < 0) / 14.0
+            rsi = round(100.0 if losses == 0 else 100.0 - 100.0 / (1.0 + gains / losses), 0)
+        # True Range / ATR(14) from full OHLC bars when available, else close-to-close range
+        atr = atr_pct = None
+        ohlc = (data or {}).get(t) or []
+        if len(ohlc) >= 15:
+            trs = []
+            for i in range(-14, 0):
+                _, hi, lo, cl = ohlc[i][0], ohlc[i][2], ohlc[i][3] if len(ohlc[i]) > 4 else ohlc[i][2], ohlc[i][3]
+                prev_c = ohlc[i - 1][3]
+                # support.py bar tuple: (date, high, low, close) or (date, open, high, low, close)
+                if len(ohlc[i]) >= 5:
+                    hi, lo, prev_c = ohlc[i][2], ohlc[i][3], ohlc[i - 1][4]
+                else:
+                    hi, lo, prev_c = ohlc[i][1], ohlc[i][2], ohlc[i - 1][3]
+                trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
+            atr = round(sum(trs) / len(trs), 2)
+            atr_pct = round(100.0 * atr / last, 1) if last else None
+        elif len(vs) >= 15:
+            trs = [abs(vs[i] - vs[i - 1]) for i in range(-14, 0)]
+            atr = round(sum(trs) / len(trs), 2)
+            atr_pct = round(100.0 * atr / last, 1) if last else None
+        sma50 = sum(vs[-50:]) / 50.0 if len(vs) >= 50 else None
+        sma200 = sum(vs[-200:]) / 200.0 if len(vs) >= 200 else None
+        out[t] = {
+            "chg1d": c1, "chg5d": c5, "chg20d": c20, "rs20": rs20,
+            "rsi14": int(rsi) if rsi is not None else None,
+            "atr14": atr, "atr14Pct": atr_pct,
+            "dist50": round((last / sma50 - 1) * 100, 1) if sma50 else None,
+            "dist200": round((last / sma200 - 1) * 100, 1) if sma200 else None,
+        }
+    return out
+
+
+def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=None, record=None):
     """Live feed health & data-integrity summary for the Data Trust Bar."""
     integ = load_json(STORE / "integrity.json", {"rows": {}})
     open_suspects = [{"ticker": t, "date": r.get("date"), "reason": r.get("reason")}
                      for t, r in (integ.get("rows") or {}).items()
                      if r.get("status") == "open" and r.get("level") == "suspect"]
+    b_flags = bar_audit(hist, issues) if hist else []
     fails = state.get("failures") or {}
     health = state.get("health") or {}
     handles = [a["handle"] for a in roster]
@@ -906,7 +1015,6 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues):
     ok_now = len(handles) - len(failed_now)
     x_status = "ok" if not failed_now else ("warn" if len(failed_now) <= 3 else "err")
 
-    # Taiwan panel completeness for latest complete month
     tw_entries = [e for e in (tape_store.get("entries") or []) if str(e.get("series", "")).startswith("tw.rev.")]
     tw_periods = sorted({e.get("period") for e in tw_entries if e.get("period")})
     tw_latest = tw_periods[-1] if tw_periods else None
@@ -927,11 +1035,14 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues):
     sec_status = "ok" if radar_store.get("lastRun") and sec_pending == 0 else ("warn" if radar_store.get("lastRun") else "err")
 
     px_count = len((s_now or {}).get("prices") or {})
-    px_status = "warn" if open_suspects else ("ok" if px_count else "err")
+    tampered = (record or {}).get("tampered") or []
+    px_status = "err" if (tampered or any(f["kind"] == "stale" for f in b_flags)) else ("warn" if (open_suspects or b_flags) else ("ok" if px_count else "err"))
 
     return {
         "built": now_iso(),
-        "prices": {"status": px_status, "asOf": (s_now or {}).get("asOf"), "count": px_count, "suspects": open_suspects},
+        "prices": {"status": px_status, "asOf": (s_now or {}).get("asOf"), "count": px_count,
+                   "suspects": open_suspects, "barFlags": b_flags, "tampered": tampered,
+                   "hashedIssues": (record or {}).get("hashedCount", 0)},
         "x": {"status": x_status, "lastRun": state.get("lastRun"), "ok": ok_now, "total": len(handles),
               "failed": failed_now, "lastAdded": state.get("lastAdded"),
               "handles": {h: health.get(h) or {"fails": fails.get(h, 0)} for h in handles},
@@ -944,16 +1055,23 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues):
     }
 
 
-def quadrant_for_page(sc, issues, s_now):
-    """Quiet vs. Loud Quadrant points: official supply-chain revenue acceleration
-    (company MOPS speed-up or layer Taiwan basket change) vs. X roster loudness."""
+# Thin baskets (<4 names) are NOT valid layer proxies for US/global stocks (avoids plotting NVDA/AMD on 2 Taiwan ASIC names)
+PROXY_LAYERS = {"systems", "optics", "memory", "foundry", "materials", "power"}
+
+
+def quadrant_for_page(sc, issues, s_now, tech=None):
+    """Quiet vs. Loud Quadrant points using ONE unified Y-axis metric (3-month
+    vs prior-3-month growth multiple in %) and aligned healthy-roster crowding
+    threshold. Separates direct company MOPS proof from multi-name layer proxies
+    and excludes thin 1-2 name baskets (accelerators, networking) as US proxies."""
     if not sc:
         return []
-    tw = sc.get("taiwan") or {}
+    tw, cr_obj = sc.get("taiwan") or {}, sc.get("crowd") or {}
     layer_by = {l["layer"]: l for l in (tw.get("layers") or []) if l.get("change") is not None}
     lead_by = {r["code"]: r for r in (tw.get("leads") or [])}
-    crowd_by = {r["ticker"]: r for r in (sc.get("crowd") or {}).get("rows", [])}
-    roster_n = (sc.get("crowd") or {}).get("roster") or 11
+    crowd_by = {r["ticker"]: r for r in cr_obj.get("rows", [])}
+    roster_n = cr_obj.get("healthyRoster") or cr_obj.get("roster") or 11
+    crowd_bar = cr_obj.get("crowdBar") or 5
 
     guide_text = (SITE / "data.js").read_text(encoding="utf-8")
     guide = json.loads(guide_text[guide_text.index("{"):].rstrip().rstrip(";"))
@@ -962,7 +1080,6 @@ def quadrant_for_page(sc, issues, s_now):
     opp_by = {o.get("ticker"): o for o in (latest_issue.get("opportunities") or []) if o.get("ticker")}
 
     pts, seen = [], set()
-    # 1. Public companies in the guide + active issue ideas + opportunities
     cands = []
     for c in guide.get("companies", []):
         if c.get("listed") is False:
@@ -981,35 +1098,42 @@ def quadrant_for_page(sc, issues, s_now):
             continue
         code = t.split(".")[0] if t.endswith((".TW", ".TWO")) else None
         lead = lead_by.get(code) if code else None
-        lay = layer_by.get(lid)
+        lay = layer_by.get(lid) if lid in PROXY_LAYERS else None
         if lead:
-            accel, basis = lead["accel"], "company"
+            accel = lead.get("change") if lead.get("change") is not None else lead["accel"]
+            basis = "company"
             g3 = lead["g3"]
         elif lay:
             accel, basis = lay["change"], "layer"
             g3 = lay.get("g3")
         else:
             continue
-        cr = crowd_by.get(t) or {"accounts14": 0, "mentions14": 0, "before14": 0.0, "read": "quiet"}
+        cr = crowd_by.get(t) or {"accounts14": 0, "mentions14": 0, "mentions72h": 0, "before14": 0.0, "read": "quiet", "polarity": "neutral"}
         acc = cr["accounts14"]
-        # Quadrant classification: quiet (<=3 accounts) vs loud (4+); accelerating (>=5 pts) vs slowing/steady (<5)
-        if accel >= 5 and acc <= 3:
+        is_loud = acc >= crowd_bar
+        if accel >= 5 and not is_loud:
             quad = "hunt"
-        elif accel >= 5 and acc >= 4:
+        elif accel >= 5 and is_loud:
             quad = "crowd-hot"
-        elif accel < 5 and acc >= 4:
+        elif accel < 5 and is_loud:
             quad = "crowd-fade"
         else:
             quad = "quiet-cool"
         verdict = idea_by[t]["verdict"] if t in idea_by else ("opp" if t in opp_by else None)
         px_info = (s_now.get("prices") or {}).get(t) or {}
+        tm = (tech or {}).get(t) or {}
+        # Live divergence flag: stock up >= +5% over 5 sessions while factory tape is cooling/flat (< 0)
+        div = "ripping vs cooling tape" if (tm.get("chg5d") or 0) >= 5.0 and accel < 0 else (
+            "pulling back vs heating tape" if (tm.get("chg5d") or 0) <= -5.0 and accel >= 10 else None)
         pts.append({
             "ticker": t, "name": c["name"], "layer": lid, "hq": c["hq"],
             "isUS": "." not in t, "verdict": verdict,
             "accel": round(float(accel), 1), "g3": round(float(g3), 1) if g3 is not None else None,
             "basis": basis, "accounts14": acc, "mentions14": cr["mentions14"],
-            "before14": cr["before14"], "crowd": cr["read"], "roster": roster_n,
+            "mentions72h": cr.get("mentions72h", 0), "polarity": cr.get("polarity", "neutral"),
+            "before14": cr["before14"], "crowd": cr["read"], "roster": roster_n, "crowdBar": crowd_bar,
             "quad": quad, "price": px_info.get("price"), "currency": px_info.get("currency"),
+            "chg5d": tm.get("chg5d"), "rs20": tm.get("rs20"), "divergence": div,
         })
         seen.add(t)
     pts.sort(key=lambda x: (-x["accel"], x["accounts14"]))
@@ -1108,6 +1232,7 @@ def main():
 
     state = load_json(STATE_FILE, {})
     sc_raw = load_json(STORE / "scan.json", None)
+    tech = tech_metrics(data, hist, s_now, BENCH)
     issue_hist = [{k: x.get(k) for k in ("date", "kind", "headline", "changed", "fund", "ideas", "opportunities", "chain", "calendar")
                    if k in x} for x in issues]
     desk = {"quotes": quotes, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "collectorLastRun": state.get("lastRun"),
@@ -1115,6 +1240,7 @@ def main():
             "changes": issue_changes(issues[-1], record, events) if led and led[0].get("issue") else
                        (what_changed(memos, calls, events) if memos else []),
             "track": track, "levels": levels["levels"], "exposures": load_json(STORE / "exposures.json", {}), "history": hist, "ta": tested_levels(data),
+            "tech": tech,
             "brain": think,
             "alerts": load_json(ALERT_LOG, [])[-20:][::-1],
             "filings": {"names": fil, "lastRun": radar_store.get("lastRun"),
@@ -1124,8 +1250,8 @@ def main():
             "weekly": next((x for x in reversed(issues) if x["kind"] in ("weekly", "monthly")), None),   # chain and opportunities live here
             "issues": [{"date": x["date"], "kind": x["kind"], "headline": x.get("headline")} for x in issues][::-1],
             "issueHistory": issue_hist,
-            "trust": trust_for_page(state, s_now, tape_store, radar_store, roster, issues),
-            "quadrant": quadrant_for_page(sc_raw, issues, s_now),
+            "trust": trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=hist, record=record),
+            "quadrant": quadrant_for_page(sc_raw, issues, s_now, tech=tech),
             "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
     (SITE / "desk.js").write_text(
         "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"
@@ -1148,6 +1274,9 @@ def main():
             sm["open"], sm["closed"], len(pend), fs["made"], fs["resolved"],
             "; list {:+.1f}% vs SMH {:+.1f}% (worst fall {}% vs {}%)".format(nv["ret"], nv["benchRet"], nv["worst"], nv["benchWorst"])
             if nv.get("days") else ""))
+        if record.get("tampered"):
+            print("WARNING: {} historical issue(s) changed after being hash-locked: {}".format(
+                len(record["tampered"]), ", ".join(x["date"] for x in record["tampered"])))
         due = [f for f in record["forecasts"] if f["outcome"] is None and f["by"] < __import__("datetime").date.today().isoformat()]
         if due:
             print("WARNING: {} forecast(s) past their date and not settled: {}".format(len(due), "; ".join(f["q"][:60] for f in due[:3])))

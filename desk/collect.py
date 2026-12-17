@@ -495,7 +495,7 @@ def main():
             prev_ok = (health.get(h) or {}).get("lastOk")
             health[h] = {"lastOk": prev_ok, "lastErr": str(e)[:120], "fails": fails[h], "lastNew": 0}
             print("@{}: FAILED ({}), {} in a row".format(h, e, fails[h]))
-            if fails[h] == FAIL_ALERT_AFTER:
+            if fails[h] >= FAIL_ALERT_AFTER and (fails[h] - FAIL_ALERT_AFTER) % 4 == 0:
                 problems.append("@{} has failed {} runs in a row: {}".format(h, fails[h], e))
 
     if tg and not args.no_telegram:

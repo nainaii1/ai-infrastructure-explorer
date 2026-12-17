@@ -2611,3 +2611,100 @@ details.wk-idea { padding: 0; margin-bottom: 12px; scroll-margin-top: 96px; }
   .tr-handles { grid-template-columns: minmax(0, 1fr); }
   .hp-pub-row { grid-template-columns: 92px minmax(0, 1fr) 82px; }
 }
+
+
+/* ==========================================================================
+   5-Reviewer Sprint Upgrades (17 Dec 2026)
+   Crisp H1 · Compact Chrome · Inline Time Machine · PM Blotter
+   Hollow/Solid Symlog Quadrant · 72h Velocity & Polarity · Tech KPIs & Playbook
+   ========================================================================== */
+
+/* Kill ghostly H1 opacity trap; always render full ink immediately */
+.i-hero h1.crisp-h1, .i-hero h1.crisp-h1 .k, .i-hero h1.crisp-h1 .w { opacity: 1 !important; color: var(--ink) !important; animation: none !important; }
+.i-hero.is-hist { background: color-mix(in srgb, var(--wait) 10%, var(--bg)); }
+
+/* Slim 1-row Data Trust Bar (saves ~24px) */
+.trust-bar { padding: 5px 0; gap: 5px 6px; }
+.tr-pill { padding: 3px 9px; font-size: 11.5px; gap: 5px; }
+.tr-exp { padding: 2px 8px; font-size: 11px; }
+
+/* Inline Time Machine inside .dateline (saves ~65px chrome) */
+.tm-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 0 6px; vertical-align: middle; }
+.tm-inline .tm-lbl { font-size: 10px; padding: 2px 6px; margin-right: 2px; }
+.tm-inline button { border: 1px solid var(--hair-2); background: var(--surface); color: var(--muted); border-radius: 6px; padding: 2px 6px; font: 500 11px/1.2 var(--mono); cursor: pointer; }
+.tm-inline button[aria-pressed="true"] { border-color: var(--outline); background: var(--ink); color: var(--bg); }
+.tm-inline button.tm-now { border-color: var(--purple); color: var(--purple); font-weight: 600; }
+.tm-inline button.tm-now:hover { background: var(--purple); color: #fff; }
+.tm-banner { margin: 8px 0 10px; padding: 7px 12px; border-radius: 9px; background: color-mix(in srgb, var(--wait) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--wait) 50%, transparent); font-size: 12.5px; color: var(--ink); }
+
+/* PM Blotter above the fold */
+.pm-blotter { padding: 16px 18px !important; }
+.bl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.bl-head h2 { margin: 0 !important; font-size: 19px; }
+.bl-head span { font-size: 11px; }
+.bl-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bl-tbl th { font: 600 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); text-align: left; padding: 0 6px 7px 0; border-bottom: 1px solid var(--hair-2); }
+.bl-tbl th.r, .bl-tbl td.r { text-align: right; padding-right: 0; padding-left: 8px; white-space: nowrap; }
+.bl-tbl td { padding: 7px 6px 7px 0; border-bottom: 1px solid var(--hair); vertical-align: middle; }
+.bl-tbl td a { color: var(--ink); text-decoration: none; display: block; }
+.bl-tbl td a:hover b { text-decoration: underline; }
+.bl-tbl td a b { display: block; font: 600 12.5px/1.15 var(--mono); }
+.bl-tbl td a small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.bl-tbl td small { display: block; font-size: 10.5px; color: var(--muted); }
+.bl-tbl .pillx { font-size: 11px; padding: 2px 7px; white-space: nowrap; }
+.bl-foot { margin: 10px 0 0 !important; font-size: 11.5px; line-height: 1.4; }
+
+/* 1-line Radar & Hype Pulse Strip on This week */
+.pulse-strip { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); background: var(--surface-2); padding: 9px 0; }
+.ps-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; font-size: 12.5px; }
+.ps-bits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.ps-k { font: 600 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--purple); }
+.ps-b { color: var(--text); }
+.ps-b.up b { color: var(--bull); }
+.ps-b.dn b { color: var(--bear); }
+.ps-b.warn b { color: var(--wait); }
+.ps-go { font: 600 12.5px var(--sans); color: var(--purple); white-space: nowrap; }
+
+/* Upgraded Quadrant: hollow rings for layer proxies, solid for direct MOPS, dim unselected */
+.qd-warn { margin: 0 0 10px; padding: 6px 11px; border-radius: 8px; background: color-mix(in srgb, var(--wait) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--wait) 42%, transparent); font-size: 12px; color: var(--ink); }
+.qd-pt.basis-layer circle { fill: var(--surface) !important; stroke-width: 2.2; }
+.qd-pt.basis-layer.qd-hunt circle { stroke: var(--bull); }
+.qd-pt.basis-layer.qd-crowd-fade circle { stroke: var(--bear); }
+.qd-pt.basis-layer.qd-crowd-hot circle { stroke: var(--purple); }
+.qd-pt.basis-layer.qd-quiet-cool circle { stroke: var(--wait); }
+.qd-pt.dim-pt { opacity: .48; transition: opacity .15s; }
+.qd-pt.dim-pt:hover, .qd-pt.dim-pt:focus { opacity: 1; }
+.qd-pt.sel-pt { opacity: 1; }
+.qd-pt.sel-pt circle { stroke: var(--sel) !important; stroke-width: 3; }
+.qd-div { margin: 0 0 10px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bear) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bear) 35%, transparent); font-size: 12px; color: var(--ink); }
+.qd-pol { font-size: 11px; font-weight: 600; margin-left: 6px; }
+
+/* Hype Radar 72h velocity, polarity & divergence strip */
+.hp-divs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--hair-2); }
+.hp-dlbl { font: 600 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--bear); margin-right: 4px; }
+.hp-div-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--hair-2); background: var(--surface-2); font-size: 12px; cursor: pointer; }
+.hp-div-chip:hover { border-color: var(--outline); }
+.hp-div-chip small { color: var(--muted); }
+.hp-72 { font: 600 10.5px/1 var(--mono); color: var(--purple); background: var(--purple-soft); padding: 2px 5px; border-radius: 4px; margin-left: 3px; vertical-align: 1px; }
+:root[data-theme="dark"] .hp-72 { background: color-mix(in srgb, var(--purple) 24%, transparent); color: #c7baff; }
+
+/* Idea Card: Dossier link, Tech KPIs & Imminent Catalyst Playbook */
+.a-dos { font: 600 12px var(--sans); color: var(--purple); margin-left: 6px; white-space: nowrap; }
+.pillx.hot-cat { background: var(--purple-soft); color: var(--purple); border-color: color-mix(in srgb, var(--purple) 40%, transparent); font-weight: 600; }
+:root[data-theme="dark"] .pillx.hot-cat { background: color-mix(in srgb, var(--purple) 24%, transparent); color: #c7baff; }
+.i-next.hot { border-left: 3px solid var(--purple); padding-left: 10px; }
+.tech-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.tech-kpis > div { background: var(--surface); border: 1px solid var(--hair); border-radius: 9px; padding: 7px 9px; }
+.tech-kpis span { display: block; font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: .03em; }
+.tech-kpis b { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink); }
+.cat-play { margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--hair-2); }
+.cat-play.is-hot { border: 1.5px solid var(--purple); background: color-mix(in srgb, var(--purple) 5%, var(--surface)); }
+.cat-play h4 { font: 600 11.5px/1.2 var(--mono); text-transform: uppercase; color: var(--purple); margin: 0 0 6px; }
+
+/* Prevent #map reading panel top row clipping under sticky Guide sub-nav + storyline bar */
+.mm-panel { top: 152px !important; max-height: calc(100vh - 168px) !important; }
+
+@media (max-width: 719px) {
+  .tech-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bl-tbl th:nth-child(4), .bl-tbl td:nth-child(4), .bl-tbl th:nth-child(6), .bl-tbl td:nth-child(6) { display: none; }
+}

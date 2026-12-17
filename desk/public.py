@@ -39,11 +39,13 @@ def held_tickers(memo):
 
 
 class Gate:
-    """Lets clean text through. A sentence that looks private is cut out of
-    its paragraph; a paragraph left with nothing is dropped. Keeps a list of
-    every cut for build.py's WARNINGs."""
-    def __init__(self):
+    """Lets clean text through. A sentence that looks private (or names a
+    private watchlist ticker) is cut out of its paragraph; a paragraph left
+    with nothing is dropped. Keeps a list of every cut for build.py's WARNINGs."""
+    def __init__(self, extra_tickers=None):
         self.dropped = []
+        wl = [re.escape(t) for t in sorted(extra_tickers or []) if t and len(t) >= 3]
+        self.wl_re = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(wl) + r")(?![A-Za-z0-9])") if wl else None
 
     def clean(self, text, where):
         if not isinstance(text, str) or not text:
@@ -51,7 +53,7 @@ class Gate:
         parts = SENTENCE.split(text)
         keep = []
         for p in parts:
-            if PRIVATE.search(p):
+            if PRIVATE.search(p) or (self.wl_re and self.wl_re.search(p)):
                 self.dropped.append("{}: {}".format(where, p[:100]))
             else:
                 keep.append(p)
@@ -107,8 +109,8 @@ def write_public(memos, marked_calls, track, bench, prices_as_of):
     """Write desk-public.js; return the list of cut sentences (for WARNINGs)."""
     if not memos:
         return []
-    g = Gate()
     held = held_tickers(memos[0])
+    g = Gate(extra_tickers=set(watchlist()))
     record = [{"ticker": c["ticker"], "name": c.get("name"), "opened": c["opened"],
                "closed": (c.get("closed") or {}).get("date"), "ret": c.get("ret"), "benchRet": c.get("benchRet"),
                "split": bool(c.get("refAdj"))}

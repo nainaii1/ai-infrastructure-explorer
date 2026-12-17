@@ -2117,38 +2117,82 @@
     return d <= 0 ? 'At or under the buy-up-to price' : `${d.toFixed(1)}% above the buy-up-to price`;
   }
 
-  // ---------- Live Data Trust Bar ----------
+  const CCY_SYM = { USD: '$', TWD: 'NT$', KRW: '₩', HKD: 'HK$', EUR: '€', GBP: '£', JPY: '¥', SEK: 'SEK ', CAD: 'C$', CNY: 'CN¥' };
+  function ccyPx(v, cur) {
+    if (v == null) return '—';
+    const sym = CCY_SYM[cur] || (cur ? cur + ' ' : '');
+    const dec = (cur === 'KRW' || cur === 'TWD' || cur === 'JPY' || v >= 500) ? 0 : 2;
+    return sym + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  }
+  function splitHeadline(hl) {
+    const s = String(hl || '').trim();
+    let depth = 0, cut = -1;
+    for (let i = 0; i < s.length - 1; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth = Math.max(0, depth - 1);
+      else if (depth === 0 && s[i] === ';' && s[i + 1] === ' ' && i >= 24) { cut = i; break; }
+    }
+    if (cut > 0 && s.length > 85) {
+      const rest = s.slice(cut + 2).trim();
+      return { k: s.slice(0, cut) + '.', g: '', rest: rest ? rest[0].toUpperCase() + rest.slice(1) : '' };
+    }
+    if (s.length > 105) {
+      // Split at first colon outside parens if long
+      depth = 0;
+      for (let i = 0; i < s.length - 1; i++) {
+        if (s[i] === '(') depth++;
+        else if (s[i] === ')') depth = Math.max(0, depth - 1);
+        else if (depth === 0 && s[i] === ':' && s[i + 1] === ' ' && i >= 24 && i <= 80) {
+          const rest = s.slice(i + 2).trim();
+          return { k: s.slice(0, i) + '.', g: '', rest: rest ? rest[0].toUpperCase() + rest.slice(1) : '' };
+        }
+      }
+    }
+    return heroHead(s);
+  }
+  function quadLabelName(p) {
+    if (/^\d/.test(p.ticker)) return (p.name || p.ticker).split(/\s+(?:Technology|Technologies|Electronics|Optoelectronics|Semiconductor|Holding|Inc|Corp|ATE)\b/i)[0].split(' (')[0].trim().slice(0, 14);
+    return shortT(p.ticker);
+  }
+
+  // ---------- Live Data Trust Bar (compact 1-row header strip + expandable audit) ----------
   function trustBar() {
     const T = K && K.trust;
     if (!T) return '';
     const dot = st => `<i class="tr-dot st-${esc(st || 'ok')}"></i>`;
     const px = T.prices || {}, xp = T.x || {}, tp = T.tape || {}, sc = T.sec || {};
-    const pxTxt = px.suspects && px.suspects.length ? `${px.count} prices · ${px.suspects.length} flag${px.suspects.length > 1 ? 's' : ''}` : `${px.count || 0} prices`;
-    const xTxt = `${xp.ok || 0}/${xp.total || 0} X feeds OK`;
-    const tpTxt = tp.period ? `Taiwan ${tp.in}/${tp.total} (${tpMonth(tp.period)})` : 'Taiwan tape';
-    const secTxt = `${sc.covered || 0} US filers${sc.pending ? ` · ${sc.pending} unread` : ''}`;
+    const flagCnt = (px.suspects || []).length + (px.barFlags || []).length;
+    const pxTxt = flagCnt ? `${px.count} px · ${flagCnt} flag${flagCnt > 1 ? 's' : ''}` : `${px.count || 0} px`;
+    const xTxt = `${xp.ok || 0}/${xp.total || 0} X OK`;
+    const tpTxt = tp.period ? `TW ${tp.in}/${tp.total} (${tpMonth(tp.period).replace(' 20', " '")})` : 'TW tape';
+    const secTxt = `${sc.covered || 0} SEC${sc.pending ? ` · ${sc.pending} unread` : ''}`;
+    const tamp = (px.tampered || []).length;
+    const lockTxt = tamp ? `${tamp} tampered!` : `${px.hashedIssues || 0} locked`;
     const handleRows = Object.entries(xp.handles || {}).map(([h, v]) => {
       const f = v.fails || 0;
-      return `<li class="${f ? 'bad' : 'ok'}"><b>@${esc(h)}</b><span>${f ? `${f} fail${f > 1 ? 's' : ''}${v.lastErr ? ' · ' + esc(v.lastErr.slice(0, 50)) : ''}` : 'OK'}</span></li>`;
+      return `<li class="${f ? 'bad' : 'ok'}"><b>@${esc(h)}</b><span>${f ? `${f} fail${f > 1 ? 's' : ''}${v.lastErr ? ' · ' + esc(v.lastErr.slice(0, 44)) : ''}` : 'OK'}</span></li>`;
     }).join('');
-    const suspRows = (px.suspects || []).map(s => `<li><b>${esc(s.ticker)}</b> (${esc(fmtDate(s.date))}): ${esc(s.reason)} — excluded from scoring</li>`).join('');
+    const suspRows = (px.suspects || []).map(s => `<li><b>${esc(s.ticker)}</b> (${esc(fmtDate(s.date))}): ${esc(s.reason)} — excluded from scoring</li>`)
+      .concat((px.barFlags || []).map(f => `<li><b>${esc(f.ticker)}</b> (${esc(fmtDate(f.date))}): ${esc(f.reason)}</li>`))
+      .concat((px.tampered || []).map(t => `<li><b>TAMPERED ISSUE ${esc(t.date)}</b>: scored contract hash changed after lock!</li>`)).join('');
     return `<div class="trust-wrap"><div class="dwrap">
       <div class="trust-bar" role="region" aria-label="Feed health and data trust">
-        <span class="tr-brand">Data trust</span>
-        <button class="tr-pill st-${esc(px.status)}" type="button" data-tr-toggle>${dot(px.status)}<b>Prices</b> <span>${esc(pxTxt)}</span></button>
-        <button class="tr-pill st-${esc(xp.status)}" type="button" data-tr-toggle>${dot(xp.status)}<b>X pulse</b> <span>${esc(xTxt)}</span></button>
-        <button class="tr-pill st-${esc(tp.status)}" type="button" data-tr-toggle>${dot(tp.status)}<b>Tape</b> <span>${esc(tpTxt)}</span></button>
-        <button class="tr-pill st-${esc(sc.status)}" type="button" data-tr-toggle>${dot(sc.status)}<b>SEC</b> <span>${esc(secTxt)}</span></button>
-        <button class="tr-exp" type="button" data-tr-toggle aria-expanded="false">Details</button>
+        <span class="tr-brand">Trust</span>
+        <button class="tr-pill st-${esc(px.status)}" type="button" data-tr-toggle>${dot(px.status)}<span>${esc(pxTxt)}</span></button>
+        <button class="tr-pill st-${esc(xp.status)}" type="button" data-tr-toggle>${dot(xp.status)}<span>${esc(xTxt)}</span></button>
+        <button class="tr-pill st-${esc(tp.status)}" type="button" data-tr-toggle>${dot(tp.status)}<span>${esc(tpTxt)}</span></button>
+        <button class="tr-pill st-${esc(sc.status)}" type="button" data-tr-toggle>${dot(sc.status)}<span>${esc(secTxt)}</span></button>
+        <button class="tr-pill st-${tamp ? 'err' : 'ok'}" type="button" data-tr-toggle title="SHA-256 hash lock on historical issues">${dot(tamp ? 'err' : 'ok')}<span>${esc(lockTxt)}</span></button>
+        <button class="tr-exp" type="button" data-tr-toggle aria-expanded="false">Audit</button>
       </div>
       <div class="trust-detail" hidden>
         <div class="tr-grid">
           <div><h4>X feed health <small>${xp.lastRun ? 'last pass ' + esc(fmtMYT(xp.lastRun)) : ''}</small></h4>
             <ul class="tr-handles">${handleRows}</ul>
-            <p class="tr-note">Uses free fxtwitter API with 5 retries and self-thread parent recovery. Duplicates cleaned; gaps shown honestly here.</p></div>
-          <div><h4>Price integrity &amp; official feeds</h4>
-            <p class="tr-meta">Sheet snapshot: <b>${esc(fmtMYT(px.asOf) || '—')}</b> (${px.count || 0} tickers).${tp.koreaLast ? ` Korea chips: <b>${esc(tpMonth(tp.koreaLast.period))}</b> (${pct(tp.koreaLast.yoy)} y/y).` : ''}${sc.lastRun ? ` SEC radar: <b>${esc(fmtMYT(sc.lastRun))}</b>.` : ''}</p>
-            ${suspRows ? `<ul class="tr-flags">${suspRows}</ul><p class="tr-note">Open flags are not on the active idea list and are excluded from scoring.</p>` : '<p class="tr-note">No open price integrity flags.</p>'}
+            <p class="tr-note">Free fxtwitter API (5 retries, self-thread parent recovery, 0 duplicates). Crowding scales over healthy feeds only so outages don't distort signals.</p></div>
+          <div><h4>Price, bar &amp; hash-lock audit</h4>
+            <p class="tr-meta">Sheet: <b>${esc(fmtMYT(px.asOf) || '—')}</b> (${px.count || 0} tickers).${tp.koreaLast ? ` Korea chips: <b>${esc(tpMonth(tp.koreaLast.period))}</b> (${pct(tp.koreaLast.yoy)} y/y).` : ''}${sc.lastRun ? ` SEC: <b>${esc(fmtMYT(sc.lastRun))}</b>.` : ''} Hash-locked issues: <b>${px.hashedIssues || 0}</b> (${tamp ? tamp + ' changed!' : '0 tampered'}).</p>
+            ${suspRows ? `<ul class="tr-flags">${suspRows}</ul><p class="tr-note">Suspect tickers are automatically excluded from paper fund and idea scoring.</p>` : '<p class="tr-note">0 daily bar anomalies, 0 stale active bars, 0 tampered issues.</p>'}
           </div>
         </div>
       </div>
@@ -2160,19 +2204,21 @@
       const det = wrap.querySelector('.trust-detail'), exp = wrap.querySelector('.tr-exp');
       if (!det) return;
       det.hidden = !det.hidden;
-      if (exp) { exp.setAttribute('aria-expanded', String(!det.hidden)); exp.textContent = det.hidden ? 'Details' : 'Hide'; }
+      if (exp) { exp.setAttribute('aria-expanded', String(!det.hidden)); exp.textContent = det.hidden ? 'Audit' : 'Hide'; }
     }));
   }
 
-  // ---------- Interactive Quiet vs. Loud Quadrant ----------
+  // ---------- Interactive Quiet vs. Loud Quadrant (symlog Y, unified growth-multiple units, direct vs proxy split) ----------
   const QUAD_META = {
     hunt: { label: 'Quiet & Accelerating', sub: 'Long hunt — factory speeding up before X crowds in', cls: 'q-hunt' },
     'crowd-hot': { label: 'Crowded & Accelerating', sub: 'Consensus leaders — check valuation & crowding', cls: 'q-hot' },
     'crowd-fade': { label: 'Crowded & Slowing', sub: 'Short / exit radar — loud X chatter, cooling tape', cls: 'q-fade' },
     'quiet-cool': { label: 'Quiet & Slowing', sub: 'Wait — cooling factory tape, low attention', cls: 'q-cool' }
   };
+  const POL_BADGE = { bull: ['▲ Bull', 'up'], bear: ['▼ Bear', 'dn'], mixed: ['◆ Split', ''], neutral: ['· Neutral', 'muted'] };
   function quadPoints(filter) {
     const all = (K && K.quadrant) || [];
+    if (filter === 'direct') return all.filter(p => p.basis === 'company');
     if (filter === 'us') return all.filter(p => p.isUS);
     if (filter === 'ideas') return all.filter(p => p.verdict && p.verdict !== 'opp');
     if (filter === 'hunt') return all.filter(p => p.quad === 'hunt');
@@ -2180,48 +2226,53 @@
     return all;
   }
   function quadTearsheet(p) {
-    if (!p) return '<div class="qd-sheet empty"><p class="muted">Click any dot on the radar to inspect its factory acceleration, X crowding, and liquid expression.</p></div>';
+    if (!p) return '<div class="qd-sheet empty"><p class="muted">Click any dot or label on the radar to inspect its factory acceleration, X crowding, and live technicals.</p></div>';
     const qm = QUAD_META[p.quad] || {};
     const vBadge = p.verdict === 'opp' ? '<span class="pillx">Opportunity</span>' : p.verdict ? vPill(p.verdict) : '<span class="pillx">Guide name</span>';
-    const pxStr = p.price != null ? `${num(p.price)} ${esc(p.currency || '')}` : 'Not on price sheet';
-    const basisTxt = p.basis === 'company' ? 'Company MOPS monthly revenue speed-up' : `${layerName(p.layer)} layer Taiwan factory basket`;
+    const pxStr = p.price != null ? ccyPx(p.price, p.currency) : 'Not on price sheet';
+    const basisTxt = p.basis === 'company' ? 'Direct company MOPS growth-multiple acceleration (solid dot)' : `${layerName(p.layer)} multi-name Taiwan factory basket (hollow ring proxy)`;
+    const pol = POL_BADGE[p.polarity || 'neutral'] || POL_BADGE.neutral;
     return `<div class="qd-sheet">
       <div class="qd-sh-top"><div><span class="tk">${esc(p.ticker)}</span><h3>${esc(p.name)}</h3></div>${vBadge}</div>
       <p class="qd-qtag ${esc(qm.cls || '')}"><b>${esc(qm.label || '')}</b> · ${esc(qm.sub || '')}</p>
+      ${p.divergence ? `<p class="qd-div">Live divergence: <b>${esc(p.divergence)}</b> (5D ${pct(p.chg5d)}${p.rs20 != null ? ` · 20D RS vs SMH ${sgn(p.rs20)} pts` : ''})</p>` : ''}
       <dl class="qd-kv">
-        <div><dt>Supply-chain accel</dt><dd class="${p.accel >= 5 ? 'up' : p.accel < 0 ? 'dn' : ''}">${p.accel >= 0 ? '+' : ''}${p.accel.toFixed(1)} pts</dd><small>${esc(basisTxt)}</small></div>
-        <div><dt>X roster loudness</dt><dd>${p.accounts14}/${p.roster || 11} analysts</dd><small>${p.mentions14} mentions in 14d (was ${p.before14}/14d)</small></div>
-        <div><dt>Layer &amp; price</dt><dd>${esc(pxStr)}</dd><small>${esc(layerName(p.layer))}${p.isUS ? ' · US liquid' : ' · non-US'}</small></div>
+        <div><dt>Factory growth accel</dt><dd class="${p.accel >= 5 ? 'up' : p.accel < 0 ? 'dn' : ''}">${p.accel >= 0 ? '+' : ''}${p.accel.toFixed(1)}%</dd><small>${esc(basisTxt)}</small></div>
+        <div><dt>X loudness &amp; 72h pulse</dt><dd>${p.accounts14}/${p.roster || 11} healthy <small class="qd-pol ${pol[1]}">${pol[0]}</small></dd><small>${p.mentions14} in 14d (${p.mentions72h || 0} in 72h · was ${p.before14}/14d)</small></div>
+        <div><dt>Price &amp; relative strength</dt><dd>${esc(pxStr)}</dd><small>${esc(layerName(p.layer))}${p.isUS ? ' · US liquid' : ' · non-US'}${p.rs20 != null ? ` · 20D RS ${sgn(p.rs20)} pts` : ''}</small></div>
       </dl>
       <div class="qd-sh-foot">
         <a class="a-more" href="#c/${encodeURIComponent(p.ticker)}">Open full dossier</a>
-        ${p.verdict && p.verdict !== 'opp' ? `<a class="a-more" href="#i-${esc(p.ticker)}" data-jumpi="${esc(p.ticker)}">Jump to idea card</a>` : ''}
+        ${p.verdict && p.verdict !== 'opp' ? `<a class="a-more" href="#week" data-goto-idea="${esc(p.ticker)}">Open 3-Lens idea</a>` : ''}
       </div>
     </div>`;
   }
   function quadSvg(pts, selTicker) {
     if (!pts.length) return '<p class="muted">No companies match this filter.</p>';
-    const W = 680, H = 370, L = 52, R = 28, T = 26, B = 42;
-    const maxAcc = Math.max(11, ...pts.map(p => p.accounts14));
+    const W = 680, H = 390, L = 70, R = 28, T = 30, B = 44;
+    const maxAcc = Math.max(10, ...pts.map(p => p.accounts14)) + 0.6;
+    const crowdBar = (pts[0] && pts[0].crowdBar) || 5;
+    // Symlog Y-scale so dense points near 0 breathe cleanly while +70% outliers stay in frame
+    const sym = v => Math.sign(v) * Math.log10(1 + Math.abs(v) / 8);
     const ys = pts.map(p => p.accel);
-    const yMin = Math.min(-15, Math.floor(Math.min(...ys) / 10) * 10 - 8);
-    const yMax = Math.max(30, Math.ceil(Math.max(...ys) / 10) * 10 + 10);
+    const sMin = Math.min(sym(-16), Math.min(...ys.map(sym)) - 0.14);
+    const sMax = Math.max(sym(40), Math.max(...ys.map(sym)) + 0.16);
     const x = v => L + (v / maxAcc) * (W - L - R);
-    const y = v => T + (yMax - v) / (yMax - yMin || 1) * (H - T - B);
-    const xMid = x(3.5), yMid = y(5);
-    // Deterministic collision-free micro-spread for dots sharing identical (accounts14, accel)
+    const y = v => T + (sMax - sym(v)) / (sMax - sMin || 1) * (H - T - B);
+    const xMid = x(crowdBar - 0.5), yMid = y(5);
     const buckets = {};
     const plotted = pts.map(p => {
       const key = `${p.accounts14}|${Math.round(p.accel)}`;
       const idx = buckets[key] = (buckets[key] || 0) + 1;
-      const ring = idx === 1 ? 0 : Math.ceil((idx - 1) / 2);
-      const sign = idx % 2 === 0 ? 1 : -1;
-      const dx = idx === 1 ? 0 : (sign * 0.22 * (ring % 2 === 1 ? 1 : 0.5));
-      const dy = idx === 1 ? 0 : (sign * ring * 3.6);
-      return Object.assign({ px: x(Math.max(0.25, Math.min(maxAcc - 0.25, p.accounts14 + dx))), py: y(Math.max(yMin + 3, Math.min(yMax - 3, p.accel + dy))) }, p);
+      const dx = idx === 1 ? 0 : ((idx % 2 === 0 ? 1 : -1) * Math.ceil((idx - 1) / 2) * 0.2);
+      const pyRaw = y(p.accel) + (idx === 1 ? 0 : ((idx % 3) - 1) * 9);
+      const px = x(Math.max(0.35, Math.min(maxAcc - 0.35, p.accounts14 + dx)));
+      // Keep dots strictly inside the plot safe zone (away from top/bottom corner labels)
+      const py = Math.max(T + 26, Math.min(H - B - 24, pyRaw));
+      return Object.assign({ px, py }, p);
     });
     const rects = `
-      <rect class="qd-bg qd-bg-hunt" x="${L}" y="${T}" width="${(xMid - L).toFixed(1)}" height="${Math.max(0, yMid - T).toFixed(1)}"/>
+      <rect class="qd-bg qd-bg-hunt" x="${L}" y="${T}" width="${Math.max(0, xMid - L).toFixed(1)}" height="${Math.max(0, yMid - T).toFixed(1)}"/>
       <rect class="qd-bg qd-bg-fade" x="${xMid.toFixed(1)}" y="${yMid.toFixed(1)}" width="${Math.max(0, W - R - xMid).toFixed(1)}" height="${Math.max(0, H - B - yMid).toFixed(1)}"/>`;
     const grid = `
       <line class="qd-axis" x1="${xMid.toFixed(1)}" x2="${xMid.toFixed(1)}" y1="${T}" y2="${H - B}"/>
@@ -2231,42 +2282,44 @@
     const corners = `
       <text class="qd-cl qd-cl-hunt" x="${L + 8}" y="${T + 14}">QUIET &amp; ACCELERATING · LONG HUNT</text>
       <text class="qd-cl" x="${W - R - 8}" y="${T + 14}" text-anchor="end">CROWDED &amp; ACCELERATING · CONSENSUS</text>
-      <text class="qd-cl qd-cl-fade" x="${W - R - 8}" y="${H - B - 8}" text-anchor="end">CROWDED &amp; SLOWING · SHORT RADAR</text>
-      <text class="qd-cl" x="${L + 8}" y="${H - B - 8}">QUIET &amp; SLOWING · WAIT</text>`;
-    const xTicks = [0, 2, 4, 6, 8, 10].map(v => `<text class="xt" x="${x(v).toFixed(1)}" y="${H - B + 16}" text-anchor="middle">${v}</text>`).join('');
-    const yVals = [];
-    for (let v = Math.ceil(yMin / 20) * 20; v <= yMax; v += 20) yVals.push(v);
-    const yTicks = yVals.map(v => `<text class="yt" x="${L - 8}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${v >= 0 ? '+' : ''}${v}</text>`).join('');
-    const axisLabels = `<text class="qd-al" x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">X analyst loudness (distinct accounts in 14 days →)</text>
-      <text class="qd-al" transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">Factory revenue speed-up (pts ↑)</text>`;
-    // Place ticker labels cleanly without vertical overlap
+      <text class="qd-cl qd-cl-fade" x="${W - R - 8}" y="${H - B - 7}" text-anchor="end">CROWDED &amp; SLOWING · SHORT RADAR</text>
+      <text class="qd-cl" x="${L + 8}" y="${H - B - 7}">QUIET &amp; SLOWING · WAIT</text>`;
+    const xTicks = [0, 2, 4, 6, 8, 10].filter(v => v <= maxAcc).map(v => `<text class="xt" x="${x(v).toFixed(1)}" y="${H - B + 16}" text-anchor="middle">${v}</text>`).join('');
+    const yTickVals = [-10, 0, 5, 15, 30, 60, 120].filter(v => sym(v) >= sMin + 0.04 && sym(v) <= sMax - 0.04);
+    const yTicks = yTickVals.map(v => `<line class="d-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="yt" x="${L - 8}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${v >= 0 ? '+' : ''}${v}%</text>`).join('');
+    const axisLabels = `<text class="qd-al" x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">X loudness (distinct accounts in 14 days; crowded ≥ ${crowdBar})</text>
+      <text class="qd-al" transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">Factory growth accel (symlog % ↑)</text>`;
     const placedLbl = [];
     const hitLbl = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const dots = plotted.map(p => {
+    const hasSel = !!selTicker;
+    // Render non-selected first so selected dot/label sits cleanly on top
+    const ordered = plotted.slice().sort((a, b) => (a.ticker === selTicker) - (b.ticker === selTicker));
+    const dots = ordered.map(p => {
       const isSel = p.ticker === selTicker;
       const r = p.verdict && p.verdict !== 'opp' ? 7 : p.verdict === 'opp' ? 6 : 5;
-      const cls = `qd-pt qd-${p.quad}${p.verdict ? ' has-v v-' + p.verdict : ''}${isSel ? ' sel-pt' : ''}`;
-      const showLbl = isSel || p.verdict || p.accounts14 >= 5 || p.accel >= 25;
-      const lbl = shortT(p.ticker), lw = lbl.length * 6.5 + 4, lh = 12;
-      const align = p.px > W - R - 76 ? 'end' : 'start';
-      const lx = align === 'end' ? p.px - r - 4 : p.px + r + 4;
+      const cls = `qd-pt qd-${p.quad} basis-${p.basis}${p.verdict ? ' has-v v-' + p.verdict : ''}${p.divergence ? ' has-div' : ''}${isSel ? ' sel-pt' : hasSel ? ' dim-pt' : ''}`;
+      // Label only active ideas, opportunities, divergences, or selected dot — human names
+      const showLbl = isSel || p.verdict || p.divergence;
+      const lbl = quadLabelName(p), lw = lbl.length * 6.4 + 6, lh = 13;
+      const align = p.px > W - R - 84 ? 'end' : 'start';
+      const lx = align === 'end' ? p.px - r - 5 : p.px + r + 5;
       let ly = p.py + 3.5, drawLbl = showLbl;
       if (drawLbl) {
         const bx = align === 'end' ? lx - lw : lx;
-        let box = { x: bx, y: ly - 9, w: lw, h: lh };
-        for (let k = 0; k < 6 && placedLbl.some(o => hitLbl(o, box)); k++) {
-          ly = p.py + 3.5 + (k % 2 ? -1 : 1) * 12 * Math.ceil((k + 1) / 2);
-          box = { x: bx, y: ly - 9, w: lw, h: lh };
+        let box = { x: bx, y: ly - 10, w: lw, h: lh };
+        for (let k = 0; k < 8 && placedLbl.some(o => hitLbl(o, box)); k++) {
+          ly = p.py + 3.5 + (k % 2 ? -1 : 1) * 13 * Math.ceil((k + 1) / 2);
+          box = { x: bx, y: ly - 10, w: lw, h: lh };
         }
-        if (ly < T + 18 || ly > H - B - 12 || placedLbl.some(o => hitLbl(o, box))) drawLbl = isSel;
+        if (ly < T + 24 || ly > H - B - 18 || placedLbl.some(o => hitLbl(o, box))) drawLbl = isSel;
         if (drawLbl) placedLbl.push(box);
       }
-      return `<g class="${cls}" data-qt="${esc(p.ticker)}" tabindex="0" role="button" aria-label="${esc(p.name)}: ${p.accel >= 0 ? '+' : ''}${p.accel} pts, ${p.accounts14} analysts">
+      return `<g class="${cls}" data-qt="${esc(p.ticker)}" tabindex="0" role="button" aria-label="${esc(p.name)}: ${p.accel >= 0 ? '+' : ''}${p.accel}%, ${p.accounts14} analysts">
         <circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${r}"/>
         ${drawLbl ? `<text class="qd-lbl" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${align}">${esc(lbl)}</text>` : ''}
       </g>`;
     }).join('');
-    return `<svg class="qd-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Quiet vs Loud scatter plot: factory revenue acceleration versus X analyst loudness">${rects}${grid}${corners}${xTicks}${yTicks}${axisLabels}${dots}</svg>`;
+    return `<svg class="qd-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Quiet vs Loud scatter plot: factory growth acceleration versus X loudness">${rects}${yTicks}${grid}${corners}${xTicks}${axisLabels}${dots}</svg>`;
   }
   function quadrantHTML() {
     const all = (K && K.quadrant) || [];
@@ -2274,8 +2327,10 @@
     const pts = quadPoints(quadFilter);
     if (!quadSel || !pts.some(p => p.ticker === quadSel)) quadSel = (pts.find(p => p.quad === 'crowd-fade') || pts[0] || {}).ticker || null;
     const cur = pts.find(p => p.ticker === quadSel) || pts[0] || null;
+    const deg = (SC && SC.degraded) || [];
     const filters = [
       ['all', `All (${all.length})`],
+      ['direct', `Direct MOPS (${all.filter(p => p.basis === 'company').length})`],
       ['us', `US liquid (${all.filter(p => p.isUS).length})`],
       ['ideas', `Active ideas (${all.filter(p => p.verdict && p.verdict !== 'opp').length})`],
       ['hunt', `Long hunt (${all.filter(p => p.quad === 'hunt').length})`],
@@ -2285,11 +2340,12 @@
       <div class="qd-bar" role="group" aria-label="Filter radar">
         ${filters.map(([k, l]) => `<button type="button" data-qf="${k}" aria-pressed="${quadFilter === k}">${esc(l)}</button>`).join('')}
       </div>
+      ${deg.length ? `<p class="qd-warn">Partial X feed: ${deg.length} handle${deg.length > 1 ? 's' : ''} offline (${deg.map(h => '@' + esc(h)).join(', ')}) — crowding threshold scaled to ${(SC && SC.healthyRoster) || 11} healthy feeds.</p>` : ''}
       <div class="qd-grid">
         <div class="qd-plot">${quadSvg(pts, cur && cur.ticker)}</div>
         <div class="qd-side">${quadTearsheet(cur)}</div>
       </div>
-      <p class="qd-foot muted small">Vertical axis uses company MOPS monthly acceleration where listed in Taiwan, or the layer's Taiwan factory basket as upstream supply-chain proof for US/global liquid names. Larger dots are active desk ideas.</p>
+      <p class="qd-foot muted small"><b>Solid circles</b> = direct company MOPS monthly acceleration. <b>Hollow rings</b> = multi-name Taiwan factory layer proxy (6 layers with 4–8 suppliers each). Thin 1–2 name baskets (GPU/ASIC accelerators &amp; networking) are omitted as US proxies to avoid relative-alpha distortion.</p>
     </div>`;
   }
   function wireQuadrant(root) {
@@ -2305,6 +2361,14 @@
           box.querySelector('.qd-side').innerHTML = quadTearsheet(pts.find(p => p.ticker === quadSel));
           return;
         }
+        const gi = e.target.closest('[data-goto-idea]');
+        if (gi) {
+          e.preventDefault();
+          const tkr = gi.dataset.gotoIdea;
+          location.hash = 'week';
+          setTimeout(() => { const el = document.getElementById('i-' + tkr); if (el) el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }, 80);
+          return;
+        }
         const pt = e.target.closest('[data-qt]');
         if (pt) {
           quadSel = pt.dataset.qt;
@@ -2316,18 +2380,21 @@
     });
   }
 
-  // ---------- Hype & Narrative Radar (replaces personal watchlist) ----------
+  // ---------- Hype & Narrative Radar (72h velocity, polarity, and price-vs-tape divergences) ----------
   function hypeHTML() {
     const H = SC && SC.hype, crAll = (SC && SC.crowdAll) || [];
     if (!H && !crAll.length) return '';
+    const divs = ((K && K.quadrant) || []).filter(p => p.divergence);
+    const divStrip = divs.length ? `<div class="hp-divs"><span class="hp-dlbl">Price vs. tape divergences</span>${divs.map(p => `<button class="hp-div-chip ch-name" type="button" data-t="${esc(p.ticker)}"><b>${esc(quadLabelName(p))}</b> <span class="${p.chg5d >= 0 ? 'up' : 'dn'}">${pct(p.chg5d)} 5D</span> · <small>${esc(p.divergence)}</small></button>`).join('')}</div>` : '';
     const drivers = (H && H.drivers) || [];
     const drvCards = drivers.map(d => {
       const deltaStr = d.deltaPct > 0 ? `+${Math.round(d.deltaPct)}% vs 8w` : d.deltaPct < 0 ? `${Math.round(d.deltaPct)}% vs 8w` : 'flat vs 8w';
+      const pol = POL_BADGE[d.polarity || 'neutral'] || POL_BADGE.neutral;
       const proxies = (d.proxies || []).map(t => `<button class="gd-co ch-name" type="button" data-t="${esc(t)}">${esc(shortT(t))}</button>`).join('');
       const snips = (d.samples || []).length ? `<details class="i-fold"><summary>Latest public chatter (${d.samples.length})</summary><ul class="hp-snips">${d.samples.map(s => `<li><time>${dShort(s.date)}</time> <b>@${esc(s.handle)}</b>: ${esc(s.text)} ${srcLink(s.url, 'post')}</li>`).join('')}</ul></details>` : '';
       return `<article class="hp-card">
-        <div class="hp-top"><div><h3>${esc(d.name)}${d.ticker ? ` <span class="tk">$${esc(d.ticker)}</span>` : ''}</h3><small class="hp-stage">${esc(d.stage)}</small></div>
-          <div class="hp-stat"><b class="mono">${d.mentions14}</b><small>${d.accounts14}/${H.roster || 11} analysts · <span class="${d.deltaPct >= 25 ? 'up' : d.deltaPct <= -25 ? 'dn' : ''}">${esc(deltaStr)}</span></small></div></div>
+        <div class="hp-top"><div><h3>${esc(d.name)}${d.ticker ? ` <span class="tk">$${esc(d.ticker)}</span>` : ''}</h3><small class="hp-stage">${esc(d.stage)} · <em class="${pol[1]}">${pol[0]}</em> (${d.bull14 || 0}B/${d.bear14 || 0}S)</small></div>
+          <div class="hp-stat"><b class="mono">${d.mentions14} <small class="hp-72">${d.mentions72h || 0} in 72h</small></b><small>${d.accounts14}/${H.roster || 11} acc · <span class="${d.deltaPct >= 25 ? 'up' : d.deltaPct <= -25 ? 'dn' : ''}">${esc(deltaStr)}</span></small></div></div>
         <p class="hp-why">${esc(d.why)}</p>
         <div class="hp-prox"><span>Liquid proxies:</span>${proxies}</div>
         ${snips}
@@ -2337,30 +2404,32 @@
     const pubRows = topPub.map(r => {
       const surge = r.before14 >= 1 ? Math.round((r.mentions14 / r.before14 - 1) * 100) : (r.mentions14 >= 2 ? 100 : 0);
       const w = Math.round((r.mentions14 / maxM) * 100);
+      const pol = POL_BADGE[r.polarity || 'neutral'] || POL_BADGE.neutral;
       return `<li><button class="hp-pub-row ch-name" type="button" data-t="${esc(r.ticker)}">
         <span class="hp-ptk"><b>${esc(shortT(r.ticker))}</b><small>${esc((byTicker[r.ticker] || {}).name || '')}</small></span>
         <span class="hp-pbar"><i class="rd-${esc(r.read)}" style="width:${w}%"></i></span>
-        <span class="hp-pnum mono"><b>${r.mentions14}</b><small>${r.accounts14} acc · <em class="${surge >= 25 ? 'up' : surge <= -25 ? 'dn' : ''}">${surge >= 0 ? '+' : ''}${surge}%</em></small></span>
+        <span class="hp-pnum mono"><b>${r.mentions14} <small class="hp-72">${r.mentions72h || 0}/72h</small></b><small><em class="${pol[1]}">${pol[0].split(' ')[0]}</em> ${r.accounts14}acc · <em class="${surge >= 25 ? 'up' : surge <= -25 ? 'dn' : ''}">${surge >= 0 ? '+' : ''}${surge}%</em></small></span>
       </button></li>`;
     }).join('');
-    return `<div class="hp-wrap">
+    return `${divStrip}<div class="hp-wrap">
       <div class="hp-col">
         <h3 class="hp-h">AI Lab &amp; IPO Narrative Drivers</h3>
-        <p class="muted small">The biggest stories driving AI sentiment right now (14d public X mentions across the 11-analyst roster) and the liquid stocks they move.</p>
+        <p class="muted small">14-day mentions + 72h velocity &amp; bull/bear polarity across public X posts, mapped to liquid supply-chain proxies.</p>
         <div class="hp-cards">${drvCards}</div>
       </div>
       <div class="hp-col">
         <h3 class="hp-h">Most Talked-About Public Stocks</h3>
-        <p class="muted small">Auto-ranked every run from the deduplicated X store. Replaces a manual watchlist with live market attention.</p>
+        <p class="muted small">Auto-ranked every run from the deduplicated X store with 72h velocity and sentiment tilt.</p>
         <ol class="hp-pub">${pubRows}</ol>
       </div>
     </div>`;
   }
 
-  // ---------- Station 3: Interactive 3-Lens Idea Cards ----------
+  // ---------- Station 3: Interactive 3-Lens Idea Cards (with live Tech KPIs, Guide link & <7d Catalyst Playbook) ----------
   function ideaCard(x, asOfDate) {
     const q = (K.quotes || {})[x.ticker] || {}, cur = x.currency || q.currency || '', nc = x.nextCheck || {};
     const livePx = asOfDate ? closeOn(x.ticker, asOfDate) : q.price;
+    const tm = !asOfDate && K && K.tech ? K.tech[x.ticker] : null;
     const isShort = x.verdict === 'short';
     const refLvl = isShort ? (x.shortAbove != null ? x.shortAbove : x.buyUpTo) : x.buyUpTo;
     const refLbl = isShort ? 'Short above' : (x.verdict === 'buy' ? 'Buy up to' : x.verdict === 'hold' ? 'Add only under' : 'Look again under');
@@ -2373,33 +2442,42 @@
     const techObj = typeof x.technical === 'object' && x.technical ? x.technical : (x.technical ? { summary: x.technical } : null);
     const narObj = typeof x.narrative === 'object' && x.narrative ? x.narrative : (x.narrative ? { story: x.narrative } : null);
     const nd = nc.date ? dayDiff(todayMYT, nc.date) : null;
+    const hotCat = !asOfDate && nd != null && nd >= 0 && nd <= 7;
     const playbook = (narObj && narObj.playbook && narObj.playbook.length)
       ? narObj.playbook.map(pb => `<li><b>If:</b> ${esc(pb.if)} → <b>Then:</b> ${esc(pb.then)}</li>`).join('')
-      : `${nc.threshold ? `<li><b>Next check (${nc.date ? dShort(nc.date) : 'TBA'}):</b> ${esc(nc.threshold)}</li>` : ''}<li><b>Exit / stop rule:</b> ${esc(x.exitIf)}</li>`;
-    const taSup = ta && ta.support && ta.support.length ? ta.support.slice(0, 2).map(r => `${r.label} ${num(r.value)} (${r.n ? `${r.held}/${r.n} held` : 'untested'})`).join(' · ') : '';
-    const taRes = ta && ta.resistance && ta.resistance.length ? ta.resistance.slice(0, 1).map(r => `${r.label} ${num(r.value)}`).join('') : '';
+      : `${nc.threshold ? `<li><b>Catalyst threshold (${nc.date ? dShort(nc.date) : 'TBA'}):</b> ${esc(nc.threshold)}</li>` : ''}<li><b>Invalidation / stop rule:</b> ${esc(x.exitIf)}</li>${tm && tm.atr14Pct != null ? `<li><b>Realized volatility context:</b> 14d ATR is <b>${ccyPx(tm.atr14, cur)}/day (±${tm.atr14Pct}%)</b> — size option strikes or perp stops outside normal 1-day noise.</li>` : ''}`;
+    const taSup = ta && ta.support && ta.support.length ? ta.support.slice(0, 2).map(r => `${r.label} ${ccyPx(r.value, cur)} (${r.n ? `${r.held}/${r.n} held` : 'untested'})`).join(' · ') : '';
+    const taRes = ta && ta.resistance && ta.resistance.length ? ta.resistance.slice(0, 1).map(r => `${r.label} ${ccyPx(r.value, cur)}`).join('') : '';
+    const techKpis = tm ? `<div class="tech-kpis mono">
+      <div><span>1D / 5D</span><b>${pct(tm.chg1d)} / ${pct(tm.chg5d)}</b></div>
+      <div><span>20D RS vs SMH</span><b>${tm.rs20 != null ? `<span class="${tm.rs20 >= 0 ? 'up' : 'dn'}">${sgn(tm.rs20)} pts</span>` : '—'}</b></div>
+      <div><span>ATR (14d)</span><b>${tm.atr14 != null ? `${ccyPx(tm.atr14, cur)} (±${tm.atr14Pct}%)` : '—'}</b></div>
+      <div><span>RSI (14d)</span><b>${tm.rsi14 != null ? tm.rsi14 : '—'}</b></div>
+      <div><span>vs 50d MA</span><b>${tm.dist50 != null ? pct(tm.dist50) : '—'}</b></div>
+    </div>` : '';
     return `<article class="field ${FIELD_OF[x.verdict] || 'f-wait'} i-field" id="i-${esc(x.ticker)}"><div class="artifact">
       <div class="a-head"><div>
-        <div class="a-top"><h3>${esc(x.name)}</h3><span class="tk">${esc(x.ticker)}</span></div>
+        <div class="a-top"><h3>${esc(x.name)}</h3><span class="tk">${esc(x.ticker)}</span>${byTicker[x.ticker] ? `<a class="a-dos" href="#c/${encodeURIComponent(x.ticker)}">Dossier →</a>` : ''}</div>
         <p class="i-pills"><span class="pillx ${x.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(x.verdict) ? 'frozen' : ''}"><i></i>${VERB[x.verdict] || esc(x.verdict)}</span>
           <span class="pillx">${x.horizon === 'short' ? `Short term${x.until ? `, until ${dShort(x.until)}` : ''}` : 'Long term'}</span>
           <span class="pillx">${esc(x.confidence)} confidence</span>
           ${x.crowd ? `<span class="pillx">${CROWD_WORD[x.crowd] || esc(x.crowd)}</span>` : ''}
+          ${hotCat ? `<span class="pillx hot-cat">${nd === 0 ? 'Catalyst today' : `Catalyst in ${nd}d`}</span>` : ''}
           ${x.expression ? `<span class="pillx">${esc(x.expression)}</span>` : ''}</p>
       </div>${objectSVG(x.ticker)}</div>
       <p class="a-why">${esc(x.plain || x.think || '')}</p>
-      <dl class="i-nums"><div><dt>${asOfDate ? 'Close on date' : 'Last'}</dt><dd>${num(livePx)} <small>${esc(cur)}</small></dd></div>
-        <div><dt>${esc(refLbl)}</dt><dd>${num(refLvl)} <small>${esc(cur)}</small></dd></div>
-        <div><dt>${stopLvl != null ? esc(stopLbl) : 'Where it is'}</dt><dd>${stopLvl != null ? `${num(stopLvl)} <small>${esc(cur)}</small>` : `<small>${esc(vsBuy(livePx, refLvl, x.verdict))}</small>`}</dd></div></dl>
-      <div class="i-next"><b>Next check${nc.date ? `, ${dShort(nc.date)}` : ''}${nd != null && !asOfDate ? ` (${nd <= 0 ? 'today' : nd + 'd'})` : ''}:</b> ${esc(nc.what || '')}. ${esc(nc.threshold || '')} ${srcLink(nc.source)}</div>
+      <dl class="i-nums"><div><dt>${asOfDate ? 'Close on date' : 'Live price'}</dt><dd>${esc(ccyPx(livePx, cur))}${tm && tm.chg1d != null ? ` <small class="${tm.chg1d >= 0 ? 'up' : 'dn'}">${sgn(tm.chg1d)}%</small>` : ''}</dd></div>
+        <div><dt>${esc(refLbl)}</dt><dd>${esc(ccyPx(refLvl, cur))}</dd></div>
+        <div><dt>${stopLvl != null ? esc(stopLbl) : 'vs line'}</dt><dd>${stopLvl != null ? esc(ccyPx(stopLvl, cur)) : `<small>${esc(vsBuy(livePx, refLvl, x.verdict))}</small>`}</dd></div></dl>
+      <div class="i-next${hotCat ? ' hot' : ''}"><b>Next check${nc.date ? `, ${dShort(nc.date)}` : ''}${nd != null && !asOfDate ? ` (${nd <= 0 ? 'today' : nd + 'd'})` : ''}:</b> ${esc(nc.what || '')}. ${esc(nc.threshold || '')} ${srcLink(nc.source)}</div>
 
       <div class="lens-box" data-lens-box>
         <div class="lens-tabs" role="tablist">
-          <button type="button" role="tab" data-ltab="fund" aria-selected="true">1 · Fundamental</button>
-          <button type="button" role="tab" data-ltab="tech" aria-selected="false">2 · Technical</button>
-          <button type="button" role="tab" data-ltab="narr" aria-selected="false">3 · Narrative &amp; Red-Team</button>
+          <button type="button" role="tab" data-ltab="fund" aria-selected="${hotCat ? 'false' : 'true'}">1 · Fundamental</button>
+          <button type="button" role="tab" data-ltab="tech" aria-selected="false">2 · Technical${tm && tm.rs20 != null ? ` (${sgn(tm.rs20)} RS)` : ''}</button>
+          <button type="button" role="tab" data-ltab="narr" aria-selected="${hotCat ? 'true' : 'false'}">3 · Narrative &amp; Playbook${hotCat ? ' ●' : ''}</button>
         </div>
-        <div class="lens-pane" data-lpane="fund">
+        <div class="lens-pane" data-lpane="fund"${hotCat ? ' hidden' : ''}>
           <dl class="lens-kv">
             <dt>What the price assumes</dt><dd>${esc(x.assumes)}${x.valuation ? ` <span class="muted">(${esc(x.valuation.text)} ${srcLink(x.valuation.source)})</span>` : ''}</dd>
             <dt>Where the desk differs</dt><dd>${esc(x.think)}</dd>
@@ -2409,6 +2487,7 @@
           ${!asOfDate ? filLine(x.ticker) : ''}
         </div>
         <div class="lens-pane" data-lpane="tech" hidden>
+          ${techKpis}
           ${techChart ? `<div class="lens-ch">${techChart}</div>` : '<p class="muted small">No daily bar chart on the sheet for this ticker yet.</p>'}
           <dl class="lens-kv">
             ${techObj && techObj.summary ? `<dt>Structure &amp; trend</dt><dd>${esc(techObj.summary)}</dd>` : ''}
@@ -2418,12 +2497,12 @@
             ${x.expression ? `<dt>Expression</dt><dd>${esc(x.expression)} <span class="muted">(research support, never sizing)</span></dd>` : ''}
           </dl>
         </div>
-        <div class="lens-pane" data-lpane="narr" hidden>
+        <div class="lens-pane" data-lpane="narr"${hotCat ? '' : ' hidden'}>
+          <div class="cat-play${hotCat ? ' is-hot' : ''}"><h4>${hotCat ? `Imminent Catalyst Playbook (${nd === 0 ? 'today' : nd + 'd'})` : 'Catalyst Playbook'}</h4><ul class="i-list">${playbook}</ul></div>
           <dl class="lens-kv">
             <dt>Why now / catalyst</dt><dd>${esc(x.whyNow)}</dd>
             ${narObj && narObj.story ? `<dt>Market story</dt><dd>${esc(narObj.story)}</dd>` : ''}
             <dt>Crowd read</dt><dd><b>${esc(CROWD_WORD[x.crowd] || x.crowd || '')}.</b> ${esc(x.crowdWhy || '')}</dd>
-            <dt>Catalyst playbook</dt><dd><ul class="i-list">${playbook}</ul></dd>
           </dl>
           <div class="lens-rt">
             <div><h4>The case against</h4><p>${esc(x.caseAgainst || 'Not stated.')}</p></div>
@@ -2460,7 +2539,7 @@
       <p class="muted">The new record started ${R.started ? fmtDate(R.started) : 'not yet'}. Each idea is scored against ${esc(K.bench || 'SMH')} from the first close after the issue that opened it, so nothing is marked until then${marked.length ? '' : '; none has its first close yet'}. The September to December scorecard is frozen as the legacy record${R.legacyFrozen ? ` (${fmtDate(R.legacyFrozen)})` : ''}, losses included.</p>
       ${rows ? `<div class="i-table"><table class="rec"><thead><tr><th>Idea</th><th>Opened</th><th>State</th><th class="r">Return</th><th class="r">Against ${esc(K.bench || 'SMH')}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   }
-  // The Long/Short Paper Model Fund (upgraded 17 Dec 2026)
+  // The Long/Short Paper Model Fund (upgraded 17 Dec 2026: unfunded shorts, borrow drag, FX note)
   function fundSec(x, R, isHist) {
     const f = x.fund, rf = !isHist ? (R || {}).fund : null;
     if (!f) return '';
@@ -2471,11 +2550,12 @@
     const longTot = ws.filter(w => (w.side || 'long') !== 'short').reduce((s, w) => s + w.weight, 0);
     const shortTot = ws.filter(w => w.side === 'short').reduce((s, w) => s + w.weight, 0);
     const gross = longTot + shortTot, net = longTot - shortTot;
+    const barScale = Math.max(100, gross + f.cash);
     const balBar = `<div class="fn-bal">
       <div class="fn-bar" role="img" aria-label="Target allocation: ${longTot}% long, ${shortTot}% short, ${f.cash}% cash">
-        ${longTot ? `<span class="fb-l" style="width:${longTot}%">Long ${longTot}%</span>` : ''}
-        ${shortTot ? `<span class="fb-s" style="width:${shortTot}%">Short ${shortTot}%</span>` : ''}
-        ${f.cash ? `<span class="fb-c" style="width:${f.cash}%">Cash ${f.cash}%</span>` : ''}
+        ${longTot ? `<span class="fb-l" style="width:${(longTot / barScale * 100).toFixed(1)}%">Long ${longTot}%</span>` : ''}
+        ${shortTot ? `<span class="fb-s" style="width:${(shortTot / barScale * 100).toFixed(1)}%">Short ${shortTot}%</span>` : ''}
+        ${f.cash ? `<span class="fb-c" style="width:${(f.cash / barScale * 100).toFixed(1)}%">Cash ${f.cash}%</span>` : ''}
       </div>
       <div class="fn-exp mono"><span>Gross <b>${gross}%</b></span><span>Net <b>${net >= 0 ? '+' : ''}${net}%</b></span><span>Long <b>${longTot}%</b></span><span>Short <b>${shortTot}%</b></span><span>Cash <b>${f.cash}%</b></span></div>
     </div>`;
@@ -2494,37 +2574,51 @@
     const perf = isHist ? `<p class="muted small">Historical target weights as published on ${fmtDate(x.date)}. Switch back to latest for live mark-to-market.</p>`
       : rf && rf.days ? `<div class="stats i-stats"><div class="stat"><b>${pct(rf.ret)}</b><span>paper fund since ${dShort(rf.start)}</span></div>
         <div class="stat"><b>${pct(rf.benchRet)}</b><span>${esc(K.bench || 'SMH')} over the same days</span></div>
-        <div class="stat"><b>${pct(rf.worst)}</b><span>worst fall (${esc(K.bench || 'SMH')} ${pct(rf.benchWorst)})</span></div>
-        ${at ? `<div class="stat"><b>${pct(at.longPts)} / ${pct(at.shortPts)}</b><span>long / short book pts</span></div>` : ''}</div>${curve}`
+        <div class="stat"><b>${pct(rf.worst)}</b><span>worst fall (${esc(K.bench || 'SMH')} ${sgn(rf.benchWorst)}%)</span></div>
+        ${at ? `<div class="stat"><b>${pct(at.longPts)} / ${pct(at.shortPts)}</b><span>long / short book pts${at.borrowDragPts ? ` (${at.borrowDragPts} borrow)` : ''}</span></div>` : ''}</div>${curve}`
       : `<p class="muted">The paper fund is scored from the first close after ${fmtDate((rf && rf.targetFrom) || x.date)}; nothing is marked until then.</p>`;
     return `<section class="dsec2" id="i-fund" aria-labelledby="i-fund-h"><div class="dwrap">
-      <div class="sec-h"><h2 id="i-fund-h">The paper fund, <span class="g">Long / Short vs ${esc(K.bench || 'SMH')}</span></h2><p>Tracked strictly on paper in percentages to prove the record over time. Long + Short + cash = 100%.</p></div>
+      <div class="sec-h"><h2 id="i-fund-h">The paper fund, <span class="g">Long / Short vs ${esc(K.bench || 'SMH')}</span></h2><p>Tracked strictly on paper in percentages to prove the record over time. Supports pair trades up to 130% gross (${rf && rf.borrowAnnualPct ? rf.borrowAnnualPct + '%/yr short borrow' : '1.5%/yr short borrow'}).</p></div>
       <p class="i-direction">${esc(f.direction)}</p>
       ${balBar}
       <div class="i-table"><table class="rec"><thead><tr><th>Position</th><th class="r">Target</th><th class="r">${isHist ? 'Published' : 'Live drift'}</th></tr></thead><tbody>${rows}
         <tr><td><span class="side-tag s-cash">CASH</span> <b>Cash reserve</b>${f.cashWhy ? `<small>${esc(f.cashWhy)}</small>` : ''}</td><td class="r"><b>${f.cash}%</b>${moved.CASH ? `<small>${moved.CASH.from}% → ${moved.CASH.to}%</small>` : ''}</td><td class="r">${!isHist && rf && rf.now && rf.now.cash != null ? rf.now.cash + '%' : '—'}</td></tr></tbody></table></div>
       ${outs.filter(m => m.ticker !== 'CASH').length ? `<p class="muted">Closed out: ${outs.filter(m => m.ticker !== 'CASH').map(m => `${esc(nameOf(m.ticker))} (${m.from}% → 0%: ${esc(m.why)})`).join('; ')}.</p>` : ''}
       ${perf}
-      ${rf && rf.leftOut && rf.leftOut.length ? `<p class="muted">Held as cash in the score (no daily closes on the sheet): ${rf.leftOut.map(esc).join(', ')}.</p>` : ''}
+      ${rf && rf.fxNote ? `<p class="muted small">${esc(rf.fxNote)}</p>` : ''}
+      ${rf && rf.leftOut && rf.leftOut.length ? `<p class="muted small">Held as cash in the score (no daily closes or suspect price): ${rf.leftOut.map(esc).join(', ')}.</p>` : ''}
     </div></section>`;
   }
 
-  // ---------- Time Machine Bar ----------
-  function timeMachineBar(hist, curIdx) {
+  // ---------- Inline Time Machine inside .dateline (saves ~85px top chrome) ----------
+  function inlineTimeMachine(hist, curIdx) {
     if (!hist || hist.length < 2) return '';
-    const isHist = curIdx < hist.length - 1, cur = hist[curIdx];
-    return `<div class="tm-bar${isHist ? ' is-hist' : ''}" role="region" aria-label="Time machine — replay past issues">
-      <div class="dwrap tm-in">
-        <div class="tm-left"><span class="tm-lbl">Time machine</span>
-          ${isHist ? `<span class="tm-warn">Viewing <b>${fmtDate(cur.date)}</b> (${esc(cur.kind)}) · zero hindsight</span><button class="tm-now" type="button" data-tm="${hist.length - 1}">Jump to latest</button>`
-            : `<span class="muted small">Drag or pick any past issue to replay exactly what the desk knew on that date.</span>`}
-        </div>
-        <div class="tm-ctl">
-          <input type="range" min="0" max="${hist.length - 1}" value="${curIdx}" data-tm-range aria-label="Replay issue date">
-          <div class="tm-dates">${hist.map((h, i) => `<button type="button" data-tm="${i}" aria-pressed="${i === curIdx}">${dShort(h.date)}</button>`).join('')}</div>
-        </div>
+    const isHist = curIdx < hist.length - 1;
+    return `<span class="tm-inline" role="group" aria-label="Time machine — replay past issues">
+      <span class="tm-lbl">Replay</span>
+      ${hist.map((h, i) => `<button type="button" data-tm="${i}" aria-pressed="${i === curIdx}">${dShort(h.date)}</button>`).join('')}
+      ${isHist ? `<button class="tm-now" type="button" data-tm="${hist.length - 1}">Latest ↺</button>` : ''}
+    </span>`;
+  }
+
+  // ---------- 1-line Radar & Hype Pulse Strip on This week (keeps full radars cleanly in Signals) ----------
+  function radarStrip() {
+    const qd = (K && K.quadrant) || [], hr = SC && SC.hype;
+    if (!qd.length && !hr) return '';
+    const nHunt = qd.filter(p => p.quad === 'hunt').length;
+    const nShort = qd.filter(p => p.quad === 'crowd-fade').length;
+    const divs = qd.filter(p => p.divergence);
+    const topDrv = ((hr && hr.drivers) || []).slice(0, 2).map(d => `${d.name} (${d.mentions72h || 0}/72h)`).join(' · ');
+    return `<div class="pulse-strip"><div class="dwrap ps-in">
+      <div class="ps-bits">
+        <span class="ps-k">Live radar</span>
+        <span class="ps-b up"><b>${nHunt}</b> Long hunt</span>
+        <span class="ps-b dn"><b>${nShort}</b> Short radar</span>
+        ${divs.length ? `<span class="ps-b warn"><b>${divs.length}</b> tape divergence${divs.length > 1 ? 's' : ''} (${divs.map(p => esc(shortT(p.ticker))).join(', ')})</span>` : ''}
+        ${topDrv ? `<span class="ps-b">Hype: ${esc(topDrv)}</span>` : ''}
       </div>
-    </div>`;
+      <a class="ps-go" href="#signals">Open Quadrant &amp; Hype Radar →</a>
+    </div></div>`;
   }
 
   function renderIssueD(el) {
@@ -2533,44 +2627,54 @@
     const isHist = curIdx < hist.length - 1;
     const x = hist[curIdx], ideas = x.ideas || [], opps = x.opportunities || [], chain = x.chain || [];
     const asOfDate = isHist ? x.date : null;
-    const hl = String(x.headline || ''), semi = hl.indexOf('; ');
-    const hh = hl.length > 90 && semi > 20 ? { k: hl.slice(0, semi) + '.', g: '', rest: hl.charAt(semi + 2).toUpperCase() + hl.slice(semi + 3) } : heroHead(hl);
+    const hh = splitHeadline(x.headline);
     const since = isHist ? [] : (K.events || []).filter(e => e.date > x.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
     const evs = [];
     (x.calendar || []).forEach(c => evs.push({ date: c.date, t: c.ticker, text: c.event }));
     ideas.forEach(i => { const n = i.nextCheck; if (n && n.date && !evs.some(e => e.t === i.ticker && e.date === n.date)) evs.push({ date: n.date, t: i.ticker, text: n.what }); });
     opps.forEach(o => { if (o.by && !evs.some(e => e.t === o.ticker && e.date === o.by)) evs.push({ date: o.by, t: o.ticker, text: `${o.name}: ${o.check}` }); });
     evs.sort((p, q) => p.date.localeCompare(q.date));
-    const glance = `<div class="wait-card i-glance"><h2>The active book</h2><table><tbody>${ideas.map(i => {
-      const q = (K.quotes || {})[i.ticker] || {}, pxVal = asOfDate ? closeOn(i.ticker, asOfDate) : q.price;
-      const lvl = i.verdict === 'short' ? (i.shortAbove != null ? i.shortAbove : i.buyUpTo) : i.buyUpTo;
-      return `<tr><td><a href="#i-${esc(i.ticker)}" data-jumpi="${esc(i.ticker)}">${esc(i.name)}</a></td><td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict] || esc(i.verdict)}</span></td><td class="r"><b>${num(pxVal)}</b><small>${esc(VERB_LONG[i.verdict] || '')} ${num(lvl)}</small></td></tr>`;
-    }).join('')}</tbody></table>
-      <p class="muted">${isHist ? `Closes as of ${fmtDate(x.date)} (historical replay).` : `Last price from the Google Sheet, ${esc(fmtMYT(K.pricesAsOf))}.`} Research support, not advice.</p></div>`;
+    const wtMap = {}; ((x.fund && x.fund.weights) || []).forEach(w => { wtMap[w.ticker] = w; });
+    const pxDate = (K.pricesAsOf || '').slice(0, 10);
+    const fresherPx = !isHist && pxDate && pxDate > x.date;
+    const blotter = `<div class="wait-card i-glance pm-blotter">
+      <div class="bl-head"><h2>PM blotter</h2><span class="mono muted">${isHist ? fmtDate(x.date) : esc(fmtMYT(K.pricesAsOf))}</span></div>
+      <div class="scroll"><table class="bl-tbl"><thead><tr><th>Name</th><th>Call</th><th class="r">Live px</th><th class="r">1D</th><th class="r">vs line</th><th class="r">Next</th></tr></thead><tbody>${ideas.map(i => {
+        const q = (K.quotes || {})[i.ticker] || {}, cur = i.currency || q.currency || '';
+        const pxVal = asOfDate ? closeOn(i.ticker, asOfDate) : q.price;
+        const tm = !asOfDate && K.tech ? K.tech[i.ticker] : null;
+        const lvl = i.verdict === 'short' ? (i.shortAbove != null ? i.shortAbove : i.buyUpTo) : i.buyUpTo;
+        const dist = pxVal != null && lvl ? ((pxVal / lvl - 1) * 100) : null;
+        const w = wtMap[i.ticker];
+        const nd = i.nextCheck && i.nextCheck.date ? dayDiff(isHist ? x.date : todayMYT, i.nextCheck.date) : null;
+        const distCls = dist == null ? '' : (i.verdict === 'short' ? (dist >= 0 ? 'up' : 'dn') : (dist <= 0 ? 'up' : ''));
+        return `<tr>
+          <td><a href="#i-${esc(i.ticker)}" data-jumpi="${esc(i.ticker)}"><b>${esc(shortT(i.ticker))}</b><small>${esc(i.name.split(' (')[0])}</small></a></td>
+          <td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict] || esc(i.verdict)}${w ? ` ${w.side === 'short' ? '−' : ''}${w.weight}%` : ''}</span></td>
+          <td class="r mono"><b>${esc(ccyPx(pxVal, cur))}</b><small>${esc(VERB_LONG[i.verdict] || '')} ${esc(ccyPx(lvl, cur))}</small></td>
+          <td class="r mono">${tm && tm.chg1d != null ? pct(tm.chg1d) : '—'}</td>
+          <td class="r mono ${distCls}">${dist != null ? `${dist >= 0 ? '+' : ''}${dist.toFixed(1)}%` : '—'}</td>
+          <td class="r mono">${nd != null ? (nd <= 0 ? '<b>today</b>' : `${nd}d`) : '—'}</td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      <p class="muted bl-foot">${isHist ? `Closes as of ${fmtDate(x.date)} (historical replay · zero hindsight).` : fresherPx ? `Live sheet prices (${fmtDate(pxDate)}) are fresher than ${fmtDate(x.date)} brief prose.` : `Last price from the Google Sheet.`} Research support, not advice.</p></div>`;
     const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : x.kind === 'brief' ? 'Pre-open brief' : 'Issue';
-    el.innerHTML = `${trustBar()}${timeMachineBar(hist, curIdx)}<article class="dweek iweek">
-      <section class="dhero canvasbg i-hero" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
+    el.innerHTML = `${trustBar()}<article class="dweek iweek">
+      <section class="dhero canvasbg i-hero${isHist ? ' is-hist' : ''}" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
-          <p class="dateline">${kind} of ${fmtDate(x.date)} <button class="i-old" type="button" data-oldmemos>Older memos</button></p>
-          <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
+          <p class="dateline">${kind} of ${fmtDate(x.date)} ${inlineTimeMachine(hist, curIdx)} <button class="i-old" type="button" data-oldmemos>Older memos</button></p>
+          ${isHist ? `<p class="tm-banner">Historical snapshot · <b>${fmtDate(x.date)}</b> (zero hindsight — exact weights &amp; calls published that day)</p>` : ''}
+          <h1 id="d-verdict" class="crisp-h1"><span class="k">${esc(hh.k)}</span>${hh.g ? ` <span class="g">${esc(hh.g)}</span>` : ''}</h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
-          <div class="actions">${x.fund ? '<a class="btn" href="#i-fund">Paper fund</a>' : ''}<a class="${x.fund ? 'btn-2' : 'btn'}" href="#i-radar">Quiet vs. Loud</a><a class="btn-2" href="#i-hype">Hype radar</a><a class="btn-2" href="#i-list">3-Lens ideas</a></div>
+          <div class="actions">${x.fund ? '<a class="btn" href="#i-fund">Paper fund</a>' : ''}<a class="${x.fund ? 'btn-2' : 'btn'}" href="#i-list">3-Lens ideas</a><a class="btn-2" href="#signals">Radar &amp; Hype</a><a class="btn-2" href="#record">Record</a></div>
         </div>
-        ${glance}
+        ${blotter}
       </div></section>
 
+      ${!isHist ? radarStrip() : ''}
+
       ${fundSec(x, K.record, isHist)}
-
-      ${!isHist && K.quadrant && K.quadrant.length ? `<section class="dsec2" id="i-radar" aria-labelledby="i-radar-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-radar-h">Quiet vs. Loud, <span class="g">where to hunt longs and spot crowded shorts</span></h2><p>Official Taiwan factory speed-up (as upstream supply-chain proof) plotted against live X analyst loudness. Click any dot to inspect.</p></div>
-        ${quadrantHTML()}
-      </div></section>` : ''}
-
-      ${!isHist && SC && (SC.hype || (SC.crowdAll && SC.crowdAll.length)) ? `<section class="dsec2" id="i-hype" aria-labelledby="i-hype-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-hype-h">Hype &amp; Narrative Radar, <span class="g">what the market is obsessing over</span></h2><p>Tracks the biggest AI lab &amp; IPO drivers mapped to liquid proxies, plus the most talked-about public stocks.</p></div>
-        ${hypeHTML()}
-      </div></section>` : ''}
 
       <section class="dsec2" id="i-changed" aria-labelledby="i-ch-h"><div class="dwrap">
         <div class="sec-h"><h2 id="i-ch-h">What changed, <span class="g">${isHist ? fmtDate(x.date) : 'this week'}</span></h2><p>Only what moved. A week with nothing new says so.</p></div>
@@ -2578,40 +2682,22 @@
       </div></section>
 
       <section class="dsec2" id="i-list" aria-labelledby="i-list-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-list-h">${ideas.length === 1 ? 'One idea' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][ideas.length] || ideas.length} ideas`}, <span class="g">scored across Fundamental, Technical &amp; Narrative</span></h2><p>Switch tabs on any card for valuation, chart levels, catalyst playbook, and the blind second opinion.</p></div>
+        <div class="sec-h"><h2 id="i-list-h">${ideas.length === 1 ? 'One idea' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][ideas.length] || ideas.length} ideas`}, <span class="g">Fundamental, Technical &amp; Catalyst Playbook</span></h2><p>Imminent catalysts (&lt;7 days) open straight to their Playbook tab. Switch tabs for live ATR, RS vs SMH, valuation, and the blind second opinion.</p></div>
         <div class="i-ideas">${ideas.map(i => ideaCard(i, asOfDate)).join('')}</div>
       </div></section>
 
-      <section class="dsec2" id="i-opps" aria-labelledby="i-opps-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-opps-h">Next opportunities, <span class="g">not yet calls</span></h2><p>Found in official factory numbers before the crowd. Each becomes an idea only after a valuation check, liquid expression check, and blind second opinion.</p></div>
-        ${opps.length ? `<div class="i-opps">${opps.map(o => `<article class="artifact i-opp"><div class="a-top"><h3>${esc(o.name)}</h3><span class="tk">${esc(o.ticker)}</span></div>
-          <p class="i-pills"><span class="pillx">${esc(layerName(o.layer))}</span>${o.crowd ? `<span class="pillx">${CROWD_WORD[o.crowd] || esc(o.crowd)}</span>` : ''}</p>
-          <p>${esc(o.what)}</p><p class="i-next"><b>Check by ${o.by ? dShort(o.by) : '—'}:</b> ${esc(o.check || '')} ${(o.sources || []).map(u => srcLink(u)).join(' ')}</p></article>`).join('')}</div>` : '<p class="muted">Nothing new worth adding this week.</p>'}
-      </div></section>
-
-      <section class="dsec2" id="i-chain" aria-labelledby="i-chain-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-chain-h">The chain, <span class="g">layer by layer</span></h2><p>Heating or cooling, read from Taiwan's monthly sales and official export numbers as supply-chain proof. <a href="#map">Open interactive heat map →</a></p></div>
-        <ul class="i-chain">${chain.map(c => `<li class="t-${esc(c.temp)}"><span class="i-temp"><i></i>${TEMP_WORD[c.temp] || esc(c.temp)}</span><b><a href="#map/${esc(c.layer)}">${esc(layerName(c.layer))}</a></b><span>${esc(c.line)}${c.ruleTemp && c.ruleTemp !== c.temp ? ` <span class="muted">(the numbers alone say ${esc(TEMP_WORD[c.ruleTemp] || c.ruleTemp).toLowerCase()})</span>` : ''} ${srcLink(c.source)}</span></li>`).join('')}</ul>
-      </div></section>
-
-      <section class="dsec2" id="i-record" aria-labelledby="i-rec-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-rec-h">The record, <span class="g">losses included</span></h2><p>How the paper fund and each idea performed against ${esc(K.bench || 'SMH')}, plus forecast calibration.</p></div>
-        ${recordIssue(K.record)}
-        <a class="a-more" href="#record">Full paper fund curve &amp; legacy record</a>
-      </div></section>
-
       <section class="dsec2" aria-labelledby="i-cal-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-cal-h">Catalyst calendar</h2><p>Upcoming results, official tape prints, and next-check dates.</p></div>
+        <div class="sec-h"><h2 id="i-cal-h">Catalyst calendar &amp; next opportunities</h2><p>Upcoming results, official tape prints, and quiet leads waiting on a blind second opinion. <a href="#map">Interactive chain heat map →</a></p></div>
         ${calD(evs, isHist ? x.date : todayMYT)}
+        ${opps.length ? `<div class="i-opps" style="margin-top:20px">${opps.map(o => `<article class="artifact i-opp"><div class="a-top"><h3>${esc(o.name)}</h3><span class="tk">${esc(o.ticker)}</span></div>
+          <p class="i-pills"><span class="pillx">${esc(layerName(o.layer))}</span>${o.crowd ? `<span class="pillx">${CROWD_WORD[o.crowd] || esc(o.crowd)}</span>` : ''}</p>
+          <p>${esc(o.what)}</p><p class="i-next"><b>Check by ${o.by ? dShort(o.by) : '—'}:</b> ${esc(o.check || '')} ${(o.sources || []).map(u => srcLink(u)).join(' ')}</p></article>`).join('')}</div>` : ''}
       </div></section>
       <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source. Paper fund tracks percentages only.</footer>
     </article>`;
     wireTrust(el);
-    wireQuadrant(el);
     wireLensTabs(el);
     el.querySelectorAll('[data-tm]').forEach(b => b.addEventListener('click', () => { tmIdx = +b.dataset.tm; renderIssueD(el); }));
-    const rng = el.querySelector('[data-tm-range]');
-    if (rng) rng.addEventListener('input', () => { tmIdx = +rng.value; renderIssueD(el); });
     arrive(el);
     el.querySelectorAll('[data-oldmemos]').forEach(b => b.addEventListener('click', () => { issueView = false; deskIdx = 0; renderWeekD(); window.scrollTo(0, 0); }));
     el.querySelectorAll('[data-jumpi]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('i-' + a.dataset.jumpi); if (t) t.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }));
