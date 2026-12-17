@@ -2154,7 +2154,6 @@
     if (/^\d/.test(p.ticker)) return (p.name || p.ticker).split(/\s+(?:Technology|Technologies|Electronics|Optoelectronics|Semiconductor|Holding|Inc|Corp|ATE)\b/i)[0].split(' (')[0].trim().slice(0, 14);
     return shortT(p.ticker);
   }
-  const isMoomoo = t => !/\.(TW|TWO|KS|KQ|ST|DE|PA|T|L)$/i.test(t || '');
   // Highlight key numbers/multiples/tickers and turn dense paragraphs into crisp scannable bullet points
   function hiNums(s) {
     return esc(s).replace(/((?:US\$|NT\$|HK\$|\$|₩|€|£)?\d[\d,.]*(?:\s*(?:–|-|to)\s*(?:US\$|NT\$|HK\$|\$|₩)?\d[\d,.]*)?(?:%|x|bn|m|B|M|k|bps|pts)?(?:\s*y\/y|\s*m\/m|\s*q\/q)?)/g,
@@ -2504,7 +2503,6 @@
           <span class="pillx">${x.horizon === 'short' ? `Short term${x.until ? `, until ${dShort(x.until)}` : ''}` : 'Long term'}</span>
           <span class="pillx">${esc(x.confidence)} confidence</span>
           ${x.crowd ? `<span class="pillx">${CROWD_WORD[x.crowd] || esc(x.crowd)}</span>` : ''}
-          ${!isMoomoo(x.ticker) ? '<span class="pillx non-mm" title="Not on Moomoo — used as supply-chain proof; new portfolio ideas stick to US/HK liquid names">Not on Moomoo · chain proof</span>' : ''}
           ${hotCat ? `<span class="pillx hot-cat">${nd === 0 ? 'Catalyst today' : `Catalyst in ${nd}d`}</span>` : ''}
           ${x.expression ? `<span class="pillx">${esc(x.expression)}</span>` : ''}</p>
       </div>${objectSVG(x.ticker)}</div>
@@ -2632,7 +2630,7 @@
         <tr><td><span class="side-tag s-cash">CASH</span> <b>Cash reserve</b>${f.cashWhy ? `<small>${esc(f.cashWhy)}</small>` : ''}</td><td class="r"><b>${f.cash}%</b>${moved.CASH ? `<small>${moved.CASH.from}% → ${moved.CASH.to}%</small>` : ''}</td><td class="r">${!isHist && rf && rf.now && rf.now.cash != null ? rf.now.cash + '%' : '—'}</td></tr></tbody></table></div>
       ${outs.filter(m => m.ticker !== 'CASH').length ? `<p class="muted">Closed out: ${outs.filter(m => m.ticker !== 'CASH').map(m => `${esc(nameOf(m.ticker))} (${m.from}% → 0%: ${esc(m.why)})`).join('; ')}.</p>` : ''}
       ${perf}
-      ${rf && rf.fxNote ? `<p class="muted small">${esc(rf.fxNote)} Starting Saturday 19 Dec, new portfolio picks restrict to Moomoo-tradable US/HK liquid names.</p>` : ''}
+      ${rf && rf.fxNote ? `<p class="muted small">${esc(rf.fxNote)}</p>` : ''}
       ${rf && rf.leftOut && rf.leftOut.length ? `<p class="muted small">Held as cash in the score (no daily closes or suspect price): ${rf.leftOut.map(esc).join(', ')}.</p>` : ''}
     </div></section>`;
   }

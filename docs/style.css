@@ -2735,7 +2735,6 @@ details.wk-idea { padding: 0; margin-bottom: 12px; scroll-margin-top: 96px; }
 .fund-kill h4 { color: var(--bear); }
 .fund-kill .sc-ul li::before { background: var(--bear); }
 .so-v { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
-.pillx.non-mm { background: color-mix(in srgb, var(--wait) 18%, var(--surface)); color: var(--wait); border-color: color-mix(in srgb, var(--wait) 45%, transparent); }
 
 @media (max-width: 1023px) {
   .fund-grid { grid-template-columns: minmax(0, 1fr); }

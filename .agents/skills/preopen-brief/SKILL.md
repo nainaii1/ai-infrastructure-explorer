@@ -46,11 +46,10 @@ second opinion. It may say "look at <name> on Saturday" in `changed`.
 ## 3. Set the fund
 
 Follow "The model portfolio" in `.agents/skills/weekly-update/SKILL.md` step 6:
-Moomoo-tradable US/HK liquid names only (never open `.TW`/`.TWO`/`.KS` local
-stocks — Taiwan/Korea stay as supply-chain proof), Long/Short + cash (15% cap
-per single name, 40% short book cap, up to 130% gross, 20% short-horizon cap,
-cash by the tide), every changed weight in `moves`. Keep prose bullet-ready.
-"No change: <why>" is a good answer.
+global markets open (US, Japan, Korea, HK, Taiwan, Europe), Long/Short + cash
+(15% cap per single name, 40% short book cap, up to 130% gross, 20%
+short-horizon cap, cash by the tide), every changed weight in `moves`. Keep
+prose bullet-ready. "No change: <why>" is a good answer.
 
 ## 4. Write `desk/memos/issues/<date>.json`
 

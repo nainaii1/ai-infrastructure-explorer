@@ -32,18 +32,13 @@ the commands yourself; he does not use a terminal.
    drivers (e.g. Anthropic `$ANT`, OpenAI IPO watch) mapped to liquid
    supply-chain proxies. "Crowded & slowing" is a short/exit radar; "quiet &
    accelerating" is where longs are hunted.
-5. **Official numbers first — Moomoo-tradable picks only (18 Dec 2026).**
-   The tape, Taiwan monthly sales, Korea exports, SEC filings and company
-   releases come before anyone's relay. **Hard tradability gate:** Mike trades
-   on **Moomoo** (US NYSE/NASDAQ stocks/ETFs/ADRs, HKEX, SGX, plus US options
-   and crypto perps). **Moomoo does NOT carry Taiwan (`.TW`/`.TWO`) or Korea
-   (`.KS`) local equities.** Never open a new idea or Model Portfolio weight
-   in `.TW`, `.TWO`, or `.KS` tickers — use Taiwan monthly sales and Korea
-   exports strictly as **upstream factory proof** mapped onto Moomoo-tradable
-   US/HK liquid names (e.g., Taiwan ASIC surge → `AVGO`/`MRVL`/`TSM` ADR;
-   Taiwan CCL/PCB surge → `CLS`/`ANET`/`COHR`/`SMH`; Korea memory exports →
-   `MU`/`SNDK`). Rotate out of legacy non-Moomoo fund positions (`2383.TW`,
-   `3661.TW`) cleanly on Saturday 19 Dec without rewriting historical issues.
+5. **Official numbers first — global markets open (18 Dec 2026).** The tape,
+   Taiwan monthly sales, Korea exports, SEC filings and company releases come
+   before anyone's relay. Any market is open — **US, Japan, Korea, Hong Kong,
+   Taiwan, Europe** (plus options and perps). Keep discovering quiet leaders
+   early across the whole global supply chain (as the scan did with Elite
+   Material and Alchip) wherever they are listed; Mike will arrange access to
+   Asian markets when a strong opportunity appears.
 6. **Scannable writing — no walls of text.** Write every `assumes`, `think`,
    `buyUpToLogic`, `exitIf`, `plain`, and `changed` field as 2–3 short,
    punchy sentences (<=22 words each) so they render cleanly as bullet points.
@@ -262,7 +257,7 @@ idea carries the operator's capped exits as
 Give every calendar item for a listed name its `ticker`; the daily check uses
 it. Hyperscaler results (MSFT, GOOGL, AMZN, META, ORCL) get a ticker too.
 
-### The model portfolio (Long/Short, Moomoo-tradable only — updated 18 Dec 2026)
+### The model portfolio (Long/Short, global markets open — updated 18 Dec 2026)
 
 Every weekly, monthly and brief issue carries `fund`: target weights in % of
 a **Long/Short Model Portfolio** (simulated track record vs SMH). The record
@@ -271,11 +266,10 @@ it against SMH (return, worst drawdown, long vs short P&L attribution, and
 1.5%/yr short borrow drag). Percentages only: never an amount, a share count
 or "your holdings".
 
-- **Moomoo-tradable gate:** Only open new portfolio positions in tickers Mike
-  can actually buy/short on **Moomoo** (US stocks, ETFs, US ADRs like `TSM`,
-  HKEX/SGX names) or crypto perps. Never open new `.TW`, `.TWO`, or `.KS`
-  local stock positions; rotate out of existing `2383.TW` and `3661.TW` cleanly
-  on Sat 19 Dec (never rewrite old issues).
+- **Global markets open:** Any market (US, Japan, Korea, Hong Kong, Taiwan,
+  Europe) is eligible whenever it has a price on the sheet, sourced valuation
+  numbers, and passes the blind second opinion. Keep hunting quiet leaders
+  across Taiwan/Asia as well as US liquid plays.
 - **Long side (`"side": "long"`, default):** SMH (the core) and ideas marked
   `buy` or `hold` in the same issue. One single-stock long is capped at 15%
   (SMH exempt).
