@@ -49,19 +49,23 @@ idea is **long** (12-36 months) or **short** (weeks to 3 months, with an end
 date). The old lanes (fund, shots, core) live on only inside the adapter that
 feeds alerts and `signals.json`.
 
-**The model fund and the briefs (6 Dec 2026; Long/Short upgrade 17 Dec 2026).**
-Mike wants direction and an honest paper track record over the next few months
-before following with real money. Every weekly issue and every **pre-open
-brief** (Monday and Wednesday 20:30 MYT, before the US open) carries a `fund`:
-target weights in % of a **Long/Short paper fund** (SMH plus long `buy`/`hold`
-ideas and short `short`/`avoid`/`exit` ideas; 15% cap per name, 40% cap on the
-short book, 20% on short-horizon ideas; `longs + shorts + cash = 100%`). Prefer
-liquid US/global names tradable via shares, options or futures, using Taiwan's
-monthly sales as upstream factory proof. The record scores the fund against SMH
-with Long vs Short attribution. No personal watchlist is shown in the main
-flow (replaced by the **Hype & Narrative Radar** of most talked-about public
-names and AI lab narrative drivers mapped to liquid proxies). The desk never
-holds an amount; Telegram carries the 3-line notes.
+**The model portfolio and the briefs (6 Dec 2026; Long/Short & Moomoo rule 17–18 Dec 2026).**
+Mike wants clear direction and an honest simulated track record over the next
+few months before following with real money. Every weekly issue and every
+**pre-open brief** (Monday and Wednesday 20:30 MYT, before the US open) carries
+a `fund`: target weights in % of a **Long/Short Model Portfolio** (SMH plus
+long `buy`/`hold` ideas and short `short`/`avoid`/`exit` ideas; 15% cap per
+name, 40% cap on the short book, 20% on short-horizon ideas, up to 130% gross).
+**Broker tradability rule (18 Dec 2026):** Mike trades on **Moomoo** (plus
+Bybit/Binance for perps). Moomoo does NOT offer Taiwan (`.TW`/`.TWO`) or Korea
+(`.KS`) local equities. Every new idea and Model Portfolio position MUST be
+**Moomoo-tradable** (US NYSE/NASDAQ stocks, ETFs, US ADRs like `TSM`, or HKEX /
+SGX liquid names). Taiwan monthly sales and Korea exports remain strictly as
+**upstream supply-chain proof** mapped onto Moomoo-tradable US/HK proxies. The
+record scores the Model Portfolio against SMH with Long vs Short attribution.
+No personal watchlist is shown in the main flow (replaced by the **Hype &
+Narrative Radar**). Keep all prose short and bullet-ready (never dense walls of
+text). The desk never holds a dollar amount; Telegram carries the 3-line notes.
 
 ## What this is
 

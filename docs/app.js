@@ -1418,15 +1418,15 @@
     const bn = esc(benchName());
     if (!F || !F.days) return `<p class="muted">The paper fund starts scoring on the first ${bn} close after ${F && F.targetFrom ? fmtDate(F.targetFrom) : 'its first issue'}.</p>`;
     const path = (F.path || []).filter(p => p[1] != null && p[2] != null);
-    const series = [{ label: 'Paper fund (L/S)', short: 'Fund', color: 'var(--purple)', pts: path.map(p => [Date.parse(p[0]), (p[1] - 1) * 100]) },
+    const series = [{ label: 'Model portfolio', short: 'Portfolio', color: 'var(--purple)', pts: path.map(p => [Date.parse(p[0]), (p[1] - 1) * 100]) },
       { label: benchName(), short: benchName(), color: 'var(--muted)', pts: path.map(p => [Date.parse(p[0]), (p[2] - 1) * 100]) }];
     const chart = path.length > 1 ? fitBox('rchart', w => lineSvg(series, w), { w: 640 }, '', `<div class="legend">${series.map((s, i) => `<span data-s="${i}"><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}</div>`) : '';
     const ex = F.exposure || {}, at = F.attribution || {};
-    return `<p class="sec-note">Paper model fund rebalanced to each issue's target weights at the next ${bn} close and drifted until the next issue. Long + Short + cash = 100%; percentages only.</p>
+    return `<p class="sec-note">Simulated model portfolio rebalanced to each issue's target weights at the next ${bn} close and drifted until the next issue. Long/Short + cash in percentages only.</p>
       <div class="bignums">
-        <div><b class="serif ${F.ret >= 0 ? 'up' : 'dn'}">${sgn(F.ret)}</b><span>% paper fund since ${fmtDate(F.start)}</span></div>
+        <div><b class="serif ${F.ret >= 0 ? 'up' : 'dn'}">${sgn(F.ret)}</b><span>% model portfolio since ${fmtDate(F.start)}</span></div>
         <div><b class="serif">${sgn(F.benchRet)}</b><span>% ${bn} over ${F.days} session${F.days === 1 ? '' : 's'}</span></div>
-        <div><b class="serif dn">${sgn(F.worst)}</b><span>% worst fall (${bn} ${sgn(F.benchWorst)}%)</span></div>
+        <div><b class="serif dn">${sgn(F.worst)}</b><span>% worst drawdown (${bn} ${sgn(F.benchWorst)}%)</span></div>
         ${ex.gross != null ? `<div><b class="serif">${ex.net >= 0 ? '+' : ''}${ex.net}%</b><span>net exposure (${ex.long}% L / ${ex.short}% S)</span></div>` : ''}
       </div>
       ${at.longPts != null ? `<p class="note">Attribution: Long book ${pct(at.longPts)} pts · Short book ${pct(at.shortPts)} pts.</p>` : ''}
@@ -1447,8 +1447,8 @@
       <div class="stats i-stats rx-stats"><div class="stat"><b>${S.open || 0}</b><span>idea${S.open === 1 ? '' : 's'} open</span></div><div class="stat"><b>${S.closed || 0}</b><span>closed</span></div>
         <div class="stat"><b>${priced.length ? `${ahead} of ${priced.length}` : '—'}</b><span>${priced.length ? `ahead of ${bn}` : `none priced yet: each waits for its first close`}</span></div>
         <div class="stat"><b>${FS.resolved || 0} of ${FS.made || 0}</b><span>forecasts settled${FS.resolved && FS.brier != null ? `, Brier ${FS.brier.toFixed(2)} against ${FS.baseBrier != null ? FS.baseBrier.toFixed(2) : '—'}` : ''}</span></div></div>
-      <nav class="dnav" aria-label="Record sections">${[R.fund && ['r-fund', 'Paper fund'], ['r-ideas', 'Each idea'], ['r-horizon', 'By horizon'], ['r-list', 'Equal-weight list'], ['r-fc', 'Forecasts'], ['r-legacy', 'Legacy record']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
-      ${R.fund ? `<section class="isec" id="r-fund"><h2>Paper fund vs ${bn}</h2>${rxFund(R.fund)}</section>` : ''}
+      <nav class="dnav" aria-label="Record sections">${[R.fund && ['r-fund', 'Model portfolio'], ['r-ideas', 'Each idea'], ['r-horizon', 'By horizon'], ['r-list', 'Equal-weight list'], ['r-fc', 'Forecasts'], ['r-legacy', 'Legacy record']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
+      ${R.fund ? `<section class="isec" id="r-fund"><h2>Model portfolio vs ${bn}</h2>${rxFund(R.fund)}</section>` : ''}
       <section class="isec" id="r-ideas"><h2>Each idea, entry to exit</h2>
         <p class="sec-note">Return is the stock's own move in its own currency, split-adjusted. Against ${bn} is that move minus ${bn}'s over the same days, in points; for a short, avoid or exit idea the sign flips, so it scores when the stock trails ${bn}.</p>
         ${ideas.length ? `<ol class="rx">${ideas.map(i => rxLine(i, mx)).join('')}</ol>` : '<p class="muted">No idea opened yet.</p>'}</section>
@@ -2154,6 +2154,48 @@
     if (/^\d/.test(p.ticker)) return (p.name || p.ticker).split(/\s+(?:Technology|Technologies|Electronics|Optoelectronics|Semiconductor|Holding|Inc|Corp|ATE)\b/i)[0].split(' (')[0].trim().slice(0, 14);
     return shortT(p.ticker);
   }
+  const isMoomoo = t => !/\.(TW|TWO|KS|KQ|ST|DE|PA|T|L)$/i.test(t || '');
+  // Highlight key numbers/multiples/tickers and turn dense paragraphs into crisp scannable bullet points
+  function hiNums(s) {
+    return esc(s).replace(/((?:US\$|NT\$|HK\$|\$|₩|€|£)?\d[\d,.]*(?:\s*(?:–|-|to)\s*(?:US\$|NT\$|HK\$|\$|₩)?\d[\d,.]*)?(?:%|x|bn|m|B|M|k|bps|pts)?(?:\s*y\/y|\s*m\/m|\s*q\/q)?)/g,
+      m => /\d/.test(m) && (/[%$₩€£x]|bn|bps|pts|y\/y|m\/m|q\/q|\d,\d|\d\.\d/i.test(m)) ? `<strong class="num-hi">${m}</strong>` : m);
+  }
+  function splitSentences(text) {
+    const s = String(text || '').trim();
+    if (!s) return [];
+    const out = [];
+    let buf = '', depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      buf += ch;
+      if (depth === 0 && (ch === '.' || ch === ';') && (i + 1 === s.length || /\s/.test(s[i + 1]))) {
+        // Avoid splitting on decimals/abbreviations like "U.S." or "vs." or "e.g."
+        if (/\b(?:vs|e\.g|i\.e|est|approx|inc|corp|co|ltd|dr|mr|no|q[1-4]|fy\d+|us)\.$/i.test(buf.trim())) continue;
+        const clean = buf.trim().replace(/;$/, '');
+        if (clean.length > 3) out.push(clean);
+        buf = '';
+      }
+    }
+    if (buf.trim().length > 3) out.push(buf.trim());
+    return out;
+  }
+  function bulletsHTML(text, cls) {
+    const items = splitSentences(text);
+    if (!items.length) return '';
+    if (items.length === 1) return `<p class="${cls || 'sc-p'}">${hiNums(items[0])}</p>`;
+    return `<ul class="sc-ul ${cls || ''}">${items.map(it => `<li>${hiNums(it)}</li>`).join('')}</ul>`;
+  }
+  function metricChips(valObj) {
+    if (!valObj || !valObj.text) return '';
+    // Split semicolon / comma-separated valuation facts into crisp metric pills
+    const raw = String(valObj.text).replace(/^[^:]+:\s*/, '');
+    const chunks = raw.split(/[.;]\s+|,\s+(?=(?:net cash|ROE|EV\/EBITDA|P\/E|gross margin|op margin|operating margin|FCF|debt|market cap|forward))/i)
+      .map(s => s.trim()).filter(s => s.length >= 4 && s.length <= 72);
+    if (!chunks.length) return '';
+    return `<div class="m-chips">${chunks.slice(0, 6).map(c => `<span class="m-chip">${hiNums(c)}</span>`).join('')}${valObj.source ? `<span class="m-src">${srcLink(valObj.source, 'source')}</span>` : ''}</div>`;
+  }
 
   // ---------- Live Data Trust Bar (compact 1-row header strip + expandable audit) ----------
   function trustBar() {
@@ -2462,14 +2504,15 @@
           <span class="pillx">${x.horizon === 'short' ? `Short term${x.until ? `, until ${dShort(x.until)}` : ''}` : 'Long term'}</span>
           <span class="pillx">${esc(x.confidence)} confidence</span>
           ${x.crowd ? `<span class="pillx">${CROWD_WORD[x.crowd] || esc(x.crowd)}</span>` : ''}
+          ${!isMoomoo(x.ticker) ? '<span class="pillx non-mm" title="Not on Moomoo — used as supply-chain proof; new portfolio ideas stick to US/HK liquid names">Not on Moomoo · chain proof</span>' : ''}
           ${hotCat ? `<span class="pillx hot-cat">${nd === 0 ? 'Catalyst today' : `Catalyst in ${nd}d`}</span>` : ''}
           ${x.expression ? `<span class="pillx">${esc(x.expression)}</span>` : ''}</p>
       </div>${objectSVG(x.ticker)}</div>
-      <p class="a-why">${esc(x.plain || x.think || '')}</p>
+      <div class="a-why-box">${bulletsHTML(x.plain || x.think || '', 'a-why')}</div>
       <dl class="i-nums"><div><dt>${asOfDate ? 'Close on date' : 'Live price'}</dt><dd>${esc(ccyPx(livePx, cur))}${tm && tm.chg1d != null ? ` <small class="${tm.chg1d >= 0 ? 'up' : 'dn'}">${sgn(tm.chg1d)}%</small>` : ''}</dd></div>
         <div><dt>${esc(refLbl)}</dt><dd>${esc(ccyPx(refLvl, cur))}</dd></div>
         <div><dt>${stopLvl != null ? esc(stopLbl) : 'vs line'}</dt><dd>${stopLvl != null ? esc(ccyPx(stopLvl, cur)) : `<small>${esc(vsBuy(livePx, refLvl, x.verdict))}</small>`}</dd></div></dl>
-      <div class="i-next${hotCat ? ' hot' : ''}"><b>Next check${nc.date ? `, ${dShort(nc.date)}` : ''}${nd != null && !asOfDate ? ` (${nd <= 0 ? 'today' : nd + 'd'})` : ''}:</b> ${esc(nc.what || '')}. ${esc(nc.threshold || '')} ${srcLink(nc.source)}</div>
+      <div class="i-next${hotCat ? ' hot' : ''}"><b>Next check${nc.date ? `, ${dShort(nc.date)}` : ''}${nd != null && !asOfDate ? ` (${nd <= 0 ? 'today' : nd + 'd'})` : ''}:</b> ${hiNums(nc.what || '')}${nc.threshold ? ` — ${hiNums(nc.threshold)}` : ''} ${srcLink(nc.source)}</div>
 
       <div class="lens-box" data-lens-box>
         <div class="lens-tabs" role="tablist">
@@ -2478,37 +2521,41 @@
           <button type="button" role="tab" data-ltab="narr" aria-selected="${hotCat ? 'true' : 'false'}">3 · Narrative &amp; Playbook${hotCat ? ' ●' : ''}</button>
         </div>
         <div class="lens-pane" data-lpane="fund"${hotCat ? ' hidden' : ''}>
-          <dl class="lens-kv">
-            <dt>What the price assumes</dt><dd>${esc(x.assumes)}${x.valuation ? ` <span class="muted">(${esc(x.valuation.text)} ${srcLink(x.valuation.source)})</span>` : ''}</dd>
-            <dt>Where the desk differs</dt><dd>${esc(x.think)}</dd>
-            <dt>Valuation &amp; line logic</dt><dd>${esc(x.shortAboveLogic || x.buyUpToLogic || '')}</dd>
-            <dt>What kills the case</dt><dd>${esc(x.exitIf)}</dd>
-          </dl>
+          ${metricChips(x.valuation)}
+          <div class="fund-grid">
+            <div class="fund-col">
+              <div class="fund-blk"><h4>What the price assumes</h4>${bulletsHTML(x.assumes)}</div>
+              <div class="fund-blk"><h4>Why we disagree (the edge)</h4>${bulletsHTML(x.think)}</div>
+            </div>
+            <div class="fund-col">
+              <div class="fund-blk"><h4>How the target price is set</h4>${bulletsHTML(x.shortAboveLogic || x.buyUpToLogic || '')}</div>
+              <div class="fund-blk fund-kill"><h4>What kills the trade (exit trigger)</h4>${bulletsHTML(x.exitIf)}</div>
+            </div>
+          </div>
           ${!asOfDate ? filLine(x.ticker) : ''}
         </div>
         <div class="lens-pane" data-lpane="tech" hidden>
           ${techKpis}
           ${techChart ? `<div class="lens-ch">${techChart}</div>` : '<p class="muted small">No daily bar chart on the sheet for this ticker yet.</p>'}
           <dl class="lens-kv">
-            ${techObj && techObj.summary ? `<dt>Structure &amp; trend</dt><dd>${esc(techObj.summary)}</dd>` : ''}
-            ${taSup ? `<dt>Tested support</dt><dd>${esc(taSup)}</dd>` : ''}
-            ${taRes ? `<dt>Overhead resistance</dt><dd>${esc(taRes)}</dd>` : ''}
+            ${techObj && techObj.summary ? `<dt>Structure &amp; trend</dt><dd>${bulletsHTML(techObj.summary)}</dd>` : ''}
+            ${taSup ? `<dt>Tested support</dt><dd>${hiNums(taSup)}</dd>` : ''}
+            ${taRes ? `<dt>Overhead resistance</dt><dd>${hiNums(taRes)}</dd>` : ''}
             ${ta && ta.best ? `<dt>Best-tested floor</dt><dd><b>${esc(ta.best)}</b> (4y daily bars, no look-ahead)</dd>` : ''}
             ${x.expression ? `<dt>Expression</dt><dd>${esc(x.expression)} <span class="muted">(research support, never sizing)</span></dd>` : ''}
           </dl>
         </div>
         <div class="lens-pane" data-lpane="narr"${hotCat ? '' : ' hidden'}>
-          <div class="cat-play${hotCat ? ' is-hot' : ''}"><h4>${hotCat ? `Imminent Catalyst Playbook (${nd === 0 ? 'today' : nd + 'd'})` : 'Catalyst Playbook'}</h4><ul class="i-list">${playbook}</ul></div>
-          <dl class="lens-kv">
-            <dt>Why now / catalyst</dt><dd>${esc(x.whyNow)}</dd>
-            ${narObj && narObj.story ? `<dt>Market story</dt><dd>${esc(narObj.story)}</dd>` : ''}
-            <dt>Crowd read</dt><dd><b>${esc(CROWD_WORD[x.crowd] || x.crowd || '')}.</b> ${esc(x.crowdWhy || '')}</dd>
-          </dl>
-          <div class="lens-rt">
-            <div><h4>The case against</h4><p>${esc(x.caseAgainst || 'Not stated.')}</p></div>
-            <div><h4>Blind second opinion</h4><p>${x.secondOpinion ? `${x.secondOpinion.verdict ? `<b>${esc(x.secondOpinion.verdict)}:</b> ` : ''}${esc(x.secondOpinion.how || '')}${x.secondOpinion.checked ? ` <span class="muted">Checked: ${esc(x.secondOpinion.checked)}</span>` : ''}` : 'Not run yet.'}</p></div>
+          <div class="cat-play${hotCat ? ' is-hot' : ''}"><h4>${hotCat ? `Imminent Catalyst Playbook (${nd === 0 ? 'today' : nd + 'd'})` : 'Catalyst Playbook'}</h4><ul class="sc-ul">${playbook}</ul></div>
+          <div class="fund-grid">
+            <div class="fund-blk"><h4>Why now / catalyst</h4>${bulletsHTML(x.whyNow)}</div>
+            <div class="fund-blk"><h4>Crowd read · ${esc(CROWD_WORD[x.crowd] || x.crowd || '')}</h4>${bulletsHTML(x.crowdWhy || '')}</div>
           </div>
-          ${fc ? `<h4 class="sub">Scored forecasts</h4><ul class="i-list">${fc}</ul>` : ''}
+          <div class="lens-rt">
+            <div><h4>The bear / counter case</h4>${bulletsHTML(x.caseAgainst || 'Not stated.')}</div>
+            <div><h4>Blind second opinion</h4>${x.secondOpinion ? `${x.secondOpinion.verdict ? `<p class="so-v"><b>Independent verdict:</b> ${esc(x.secondOpinion.verdict)}</p>` : ''}${bulletsHTML(x.secondOpinion.how || '')}${x.secondOpinion.checked ? `<p class="muted small">Checked: ${esc(x.secondOpinion.checked)}</p>` : ''}` : '<p class="muted">Not run yet.</p>'}</div>
+          </div>
+          ${fc ? `<h4 class="sub">Scored forecasts</h4><ul class="sc-ul">${fc}</ul>` : ''}
         </div>
       </div>
       <details class="i-fold"><summary>Sources (${(x.sources || []).length})</summary><ul class="i-list">${(x.sources || []).map(u => `<li>${srcLink(u, u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70))}</li>`).join('')}</ul></details>
@@ -2568,24 +2615,24 @@
     const at = rf && rf.attribution;
     const path = rf && (rf.path || []).filter(p => p[1] != null && p[2] != null);
     const curve = !isHist && path && path.length > 1 ? fitBox('rchart', w => lineSvg([
-      { label: 'Paper fund (L/S)', short: 'Fund', color: 'var(--purple)', pts: path.map(p => [Date.parse(p[0]), (p[1] - 1) * 100]) },
+      { label: 'Model portfolio', short: 'Portfolio', color: 'var(--purple)', pts: path.map(p => [Date.parse(p[0]), (p[1] - 1) * 100]) },
       { label: benchName(), short: benchName(), color: 'var(--muted)', pts: path.map(p => [Date.parse(p[0]), (p[2] - 1) * 100]) }
-    ], w), { w: 640 }, '', '<div class="legend"><span data-s="0"><i style="background:var(--purple)"></i>Paper fund</span><span data-s="1"><i style="background:var(--muted)"></i>' + esc(benchName()) + '</span></div>') : '';
+    ], w), { w: 640 }, '', '<div class="legend"><span data-s="0"><i style="background:var(--purple)"></i>Model portfolio</span><span data-s="1"><i style="background:var(--muted)"></i>' + esc(benchName()) + '</span></div>') : '';
     const perf = isHist ? `<p class="muted small">Historical target weights as published on ${fmtDate(x.date)}. Switch back to latest for live mark-to-market.</p>`
-      : rf && rf.days ? `<div class="stats i-stats"><div class="stat"><b>${pct(rf.ret)}</b><span>paper fund since ${dShort(rf.start)}</span></div>
+      : rf && rf.days ? `<div class="stats i-stats"><div class="stat"><b>${pct(rf.ret)}</b><span>model portfolio since ${dShort(rf.start)}</span></div>
         <div class="stat"><b>${pct(rf.benchRet)}</b><span>${esc(K.bench || 'SMH')} over the same days</span></div>
-        <div class="stat"><b>${pct(rf.worst)}</b><span>worst fall (${esc(K.bench || 'SMH')} ${sgn(rf.benchWorst)}%)</span></div>
-        ${at ? `<div class="stat"><b>${pct(at.longPts)} / ${pct(at.shortPts)}</b><span>long / short book pts${at.borrowDragPts ? ` (${at.borrowDragPts} borrow)` : ''}</span></div>` : ''}</div>${curve}`
-      : `<p class="muted">The paper fund is scored from the first close after ${fmtDate((rf && rf.targetFrom) || x.date)}; nothing is marked until then.</p>`;
+        <div class="stat"><b>${pct(rf.worst)}</b><span>worst drawdown (${esc(K.bench || 'SMH')} ${sgn(rf.benchWorst)}%)</span></div>
+        ${at ? `<div class="stat"><b>${pct(at.longPts)} / ${pct(at.shortPts)}</b><span>long / short P&amp;L pts${at.borrowDragPts ? ` (${at.borrowDragPts} borrow)` : ''}</span></div>` : ''}</div>${curve}`
+      : `<p class="muted">The model portfolio is scored from the first close after ${fmtDate((rf && rf.targetFrom) || x.date)}; nothing is marked until then.</p>`;
     return `<section class="dsec2" id="i-fund" aria-labelledby="i-fund-h"><div class="dwrap">
-      <div class="sec-h"><h2 id="i-fund-h">The paper fund, <span class="g">Long / Short vs ${esc(K.bench || 'SMH')}</span></h2><p>Tracked strictly on paper in percentages to prove the record over time. Supports pair trades up to 130% gross (${rf && rf.borrowAnnualPct ? rf.borrowAnnualPct + '%/yr short borrow' : '1.5%/yr short borrow'}).</p></div>
-      <p class="i-direction">${esc(f.direction)}</p>
+      <div class="sec-h"><h2 id="i-fund-h">Model portfolio, <span class="g">simulated track record vs ${esc(K.bench || 'SMH')}</span></h2><p>Simulated % allocation (no real money yet) to prove the track record before you follow. Long = bet it rises, Short = bet it falls, Net = Long minus Short.</p></div>
+      <div class="fn-dir">${bulletsHTML(f.direction)}</div>
       ${balBar}
       <div class="i-table"><table class="rec"><thead><tr><th>Position</th><th class="r">Target</th><th class="r">${isHist ? 'Published' : 'Live drift'}</th></tr></thead><tbody>${rows}
         <tr><td><span class="side-tag s-cash">CASH</span> <b>Cash reserve</b>${f.cashWhy ? `<small>${esc(f.cashWhy)}</small>` : ''}</td><td class="r"><b>${f.cash}%</b>${moved.CASH ? `<small>${moved.CASH.from}% → ${moved.CASH.to}%</small>` : ''}</td><td class="r">${!isHist && rf && rf.now && rf.now.cash != null ? rf.now.cash + '%' : '—'}</td></tr></tbody></table></div>
       ${outs.filter(m => m.ticker !== 'CASH').length ? `<p class="muted">Closed out: ${outs.filter(m => m.ticker !== 'CASH').map(m => `${esc(nameOf(m.ticker))} (${m.from}% → 0%: ${esc(m.why)})`).join('; ')}.</p>` : ''}
       ${perf}
-      ${rf && rf.fxNote ? `<p class="muted small">${esc(rf.fxNote)}</p>` : ''}
+      ${rf && rf.fxNote ? `<p class="muted small">${esc(rf.fxNote)} Starting Saturday 19 Dec, new portfolio picks restrict to Moomoo-tradable US/HK liquid names.</p>` : ''}
       ${rf && rf.leftOut && rf.leftOut.length ? `<p class="muted small">Held as cash in the score (no daily closes or suspect price): ${rf.leftOut.map(esc).join(', ')}.</p>` : ''}
     </div></section>`;
   }
@@ -2667,7 +2714,7 @@
           <h1 id="d-verdict" class="crisp-h1"><span class="k">${esc(hh.k)}</span>${hh.g ? ` <span class="g">${esc(hh.g)}</span>` : ''}</h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
-          <div class="actions">${x.fund ? '<a class="btn" href="#i-fund">Paper fund</a>' : ''}<a class="${x.fund ? 'btn-2' : 'btn'}" href="#i-list">3-Lens ideas</a><a class="btn-2" href="#signals">Radar &amp; Hype</a><a class="btn-2" href="#record">Record</a></div>
+          <div class="actions">${x.fund ? '<a class="btn" href="#i-fund">Model portfolio</a>' : ''}<a class="${x.fund ? 'btn-2' : 'btn'}" href="#i-list">3-Lens ideas</a><a class="btn-2" href="#signals">Radar &amp; Hype</a><a class="btn-2" href="#record">Track record</a></div>
         </div>
         ${blotter}
       </div></section>
@@ -2677,8 +2724,8 @@
       ${fundSec(x, K.record, isHist)}
 
       <section class="dsec2" id="i-changed" aria-labelledby="i-ch-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-ch-h">What changed, <span class="g">${isHist ? fmtDate(x.date) : 'this week'}</span></h2><p>Only what moved. A week with nothing new says so.</p></div>
-        <ol class="dnow">${(x.changed || []).map(c => `<li>${lead(c)}</li>`).join('')}</ol>
+        <div class="sec-h"><h2 id="i-ch-h">What changed, <span class="g">${isHist ? fmtDate(x.date) : 'key takeaways'}</span></h2><p>Only what moved — scannable bullet points.</p></div>
+        <ul class="sc-ul ch-ul">${(x.changed || []).map(c => `<li>${hiNums(c)}</li>`).join('')}</ul>
       </div></section>
 
       <section class="dsec2" id="i-list" aria-labelledby="i-list-h"><div class="dwrap">
@@ -2693,7 +2740,7 @@
           <p class="i-pills"><span class="pillx">${esc(layerName(o.layer))}</span>${o.crowd ? `<span class="pillx">${CROWD_WORD[o.crowd] || esc(o.crowd)}</span>` : ''}</p>
           <p>${esc(o.what)}</p><p class="i-next"><b>Check by ${o.by ? dShort(o.by) : '—'}:</b> ${esc(o.check || '')} ${(o.sources || []).map(u => srcLink(u)).join(' ')}</p></article>`).join('')}</div>` : ''}
       </div></section>
-      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source. Paper fund tracks percentages only.</footer>
+      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source. Model portfolio tracks simulated % allocations only.</footer>
     </article>`;
     wireTrust(el);
     wireLensTabs(el);

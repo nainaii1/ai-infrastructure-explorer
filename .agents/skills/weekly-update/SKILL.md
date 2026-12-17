@@ -32,13 +32,24 @@ the commands yourself; he does not use a terminal.
    drivers (e.g. Anthropic `$ANT`, OpenAI IPO watch) mapped to liquid
    supply-chain proxies. "Crowded & slowing" is a short/exit radar; "quiet &
    accelerating" is where longs are hunted.
-5. **Official numbers first — Taiwan tape as factory proof.** The tape, Taiwan
-   monthly sales, SEC filings and company releases come before anyone's relay.
-   Prefer **liquid US/global tickers** (tradable via shares, calls, puts or
-   futures) for new paper-fund ideas; use Taiwan's monthly sales mainly as
-   leading supply-chain proof mapped onto liquid names.
-6. **No number without a source.** If you cannot read it in a source, it is
-   "not available".
+5. **Official numbers first — Moomoo-tradable picks only (18 Dec 2026).**
+   The tape, Taiwan monthly sales, Korea exports, SEC filings and company
+   releases come before anyone's relay. **Hard tradability gate:** Mike trades
+   on **Moomoo** (US NYSE/NASDAQ stocks/ETFs/ADRs, HKEX, SGX, plus US options
+   and crypto perps). **Moomoo does NOT carry Taiwan (`.TW`/`.TWO`) or Korea
+   (`.KS`) local equities.** Never open a new idea or Model Portfolio weight
+   in `.TW`, `.TWO`, or `.KS` tickers — use Taiwan monthly sales and Korea
+   exports strictly as **upstream factory proof** mapped onto Moomoo-tradable
+   US/HK liquid names (e.g., Taiwan ASIC surge → `AVGO`/`MRVL`/`TSM` ADR;
+   Taiwan CCL/PCB surge → `CLS`/`ANET`/`COHR`/`SMH`; Korea memory exports →
+   `MU`/`SNDK`). Rotate out of legacy non-Moomoo fund positions (`2383.TW`,
+   `3661.TW`) cleanly on Saturday 19 Dec without rewriting historical issues.
+6. **Scannable writing — no walls of text.** Write every `assumes`, `think`,
+   `buyUpToLogic`, `exitIf`, `plain`, and `changed` field as 2–3 short,
+   punchy sentences (<=22 words each) so they render cleanly as bullet points.
+   Put raw multiple lists (P/E, EV/EBITDA, net cash, ROE, GM) inside
+   `valuation.text` separated by semicolons so the page renders them as metric
+   chips, never buried inside `assumes`. No number without a source.
 7. **Long, Short, and horizon.** Ideas may be `buy`, `hold`, `short`, `avoid`
    or `exit`. A `short`-horizon idea needs a dated catalyst and `until`, at
    most six months out. A `long`-horizon idea is 12-36 months.
@@ -251,27 +262,30 @@ idea carries the operator's capped exits as
 Give every calendar item for a listed name its `ticker`; the daily check uses
 it. Hyperscaler results (MSFT, GOOGL, AMZN, META, ORCL) get a ticker too.
 
-### The model fund (Long/Short paper fund, upgraded 17 Dec 2026)
+### The model portfolio (Long/Short, Moomoo-tradable only — updated 18 Dec 2026)
 
 Every weekly, monthly and brief issue carries `fund`: target weights in % of
-a **Long/Short paper fund**. The record moves the fund to them at the first
-SMH close after the issue and scores it against SMH (return, worst fall, and
-long vs short book attribution). Percentages only: never an amount, a share
-count or "your holdings".
+a **Long/Short Model Portfolio** (simulated track record vs SMH). The record
+moves the portfolio to them at the first SMH close after the issue and scores
+it against SMH (return, worst drawdown, long vs short P&L attribution, and
+1.5%/yr short borrow drag). Percentages only: never an amount, a share count
+or "your holdings".
 
+- **Moomoo-tradable gate:** Only open new portfolio positions in tickers Mike
+  can actually buy/short on **Moomoo** (US stocks, ETFs, US ADRs like `TSM`,
+  HKEX/SGX names) or crypto perps. Never open new `.TW`, `.TWO`, or `.KS`
+  local stock positions; rotate out of existing `2383.TW` and `3661.TW` cleanly
+  on Sat 19 Dec (never rewrite old issues).
 - **Long side (`"side": "long"`, default):** SMH (the core) and ideas marked
   `buy` or `hold` in the same issue. One single-stock long is capped at 15%
   (SMH exempt).
 - **Short side (`"side": "short"`):** SMH or ideas marked `short`, `avoid` or
   `exit` in the same issue. One single-stock short is capped at 15%; total
   short book is capped at 40%.
-- **Gross & cash:** `sum(long weights) + sum(short weights) + cash = 100%`
-  (short weights reserve equal collateral and earn `-1x` the stock's return).
-  Short-horizon ideas (long or short) together cap at 20%.
-- **Liquid US/global first:** Prefer liquid US/global names tradable via
-  shares, options, or futures. Use Taiwan monthly sales as factory proof;
-  rotate out of existing Taiwan-listed fund positions naturally when better
-  liquid expressions or exit triggers appear (never rewrite old issues).
+- **Gross & cash:** Either cash-backed (`longs + shorts + cash = 100%`) or
+  pair-trade mode (`longs + cash = 100%`, unfunded shorts up to `130%` gross
+  and `40%` short book). Short-horizon ideas (long or short) together cap at
+  20%.
 - Buy longs only at or under `buyUpTo`; open shorts only at or above
   `shortAbove` (or on a clear breakdown/narrative shift). A `hold` is not
   added to.
