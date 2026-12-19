@@ -6,7 +6,7 @@ window.DATA =
 {
   "meta": {
     "title": "AI Infrastructure Explorer",
-    "updated": "2026-12-12",
+    "updated": "2026-12-19",
     "disclaimer": "Research notes, not investment advice. Figures are as reported by the cited source on the stated date."
   },
 
@@ -182,6 +182,7 @@ window.DATA =
       "bear": "Oracle's buildout is debt-funded and its customer concentration in a few labs is high.",
       "watch": "Renewal pricing on old capacity, and financing terms.",
       "facts": [
+        {"text": "Fiscal Q2 2027 (ended 30 Nov 2026) revenue $22.089bn (+38% y/y), Cloud Infrastructure up 146% to $10.0bn, RPO $638bn; reaffirmed FY27 CapEx at $90-95bn (~$70bn net cash outlay) and stated FY27-FY30 buildout is fully funded via a $20bn raise and ~$110bn in cash-outlay deferrals.", "asOf": "2026-12-14", "source": "https://www.sec.gov/Archives/edgar/data/1341439/000119312526495937/orcl-ex99_1.htm"},
         {"text": "All GPU capacity coming up for renewal was resold at a 20% premium to previous contracts; the majority of the equipment was four years old or older.", "asOf": "2026-09-13", "source": "https://x.com/aleabitoreddit/status/2099048356345696391"}
       ]
     },
@@ -299,6 +300,7 @@ window.DATA =
       "bear": "Gross margin 9.5%: optical mix cannot move a blended number at that scale, so the upside is volume, never margin.",
       "watch": "Losing a 1.6T programme; a guide-down in Intelligent Infrastructure.",
       "facts": [
+        {"text": "Fiscal Q1 2027 revenue $12.5bn (+51% y/y), core operating income $735m; raised FY27 guidance to $50.4bn revenue, 6.5% core operating margin, $1.8bn+ adjusted FCF and ~$27.6bn AI-related revenue (+92% y/y).", "asOf": "2026-12-16", "source": "https://www.sec.gov/Archives/edgar/data/898293/000162828026079456/jbl-20261216ex991.htm"},
         {"text": "Intelligent Infrastructure revenue $4,169m of $8,751m, up 21.4%, at a 6.1% segment margin. Components held for customers $2.8bn from $1.1bn. Company gross margin 9.5%. Five customers 36% of revenue.", "asOf": "Q3 FY26", "source": "https://www.sec.gov/Archives/edgar/data/898293/000162828026046138/jbl-20260531.htm"},
         {"text": "1.6T LRO transceiver path with Sivers: orders H1 2027, ramp H2 2027, likely multiple hyperscaler customers.", "asOf": "2026-08-30", "source": "https://x.com/aleabitoreddit/status/2093988125144207710"}
       ]
@@ -422,6 +424,7 @@ window.DATA =
       "bear": "At 85% gross margin the earnings base is a spot-price artefact; a single-digit ASP decline removes a disproportionate share of profit, and SK hynix's new capacity opens in early 2027.",
       "watch": "Gross margin guided below 75%, or 2027 HBM pricing contracted lower; the 30 September results against the company's own $50bn revenue and $31 EPS bar.",
       "facts": [
+        {"text": "Fiscal Q1 2027 revenue $63.613bn (+366% y/y), non-GAAP gross margin 87.0%, adjusted FCF $36.52bn, net cash $114.4bn; FQ2 guided to $68.0bn and ~87% gross margin, with 29 SCAs, ~$172bn RPO and CY27 HBM sold out.", "asOf": "2026-12-17", "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000042/a2027q1ex991-pressrelease.htm"},
         {"text": "Fiscal Q3 2026 revenue $41.5bn, up 346%; gross margin 84.9% with Q4 guided near 86%. HBM4 for Vera Rubin shipping since March 2026, ramping at roughly twice the pace of HBM3E 12-high.", "asOf": "FQ3 2026", "source": "https://investors.micron.com/static-files/631b1a32-5537-46ae-8f40-82e42fc79dfe"},
         {"text": "Fiscal Q4 results due 30 September 2026; the company's own guidance is $50bn revenue and $31 EPS.", "asOf": "2026-09-15", "source": "https://investors.micron.com/news/press-release/2026/Micron-Technology-to-Report-Fiscal-Fourth-Quarter-Results-on-September-30-2026/default.aspx"},
         {"text": "Quarterly gross margin ran 56.0%, 74.4% and 84.6% across the three quarters to 28 May 2026. No memory cycle has held a peak near this.", "asOf": "2026-08-25", "source": "https://data.sec.gov/api/xbrl/companyconcept/CIK0000723125/us-gaap/GrossProfit.json"}
@@ -798,6 +801,9 @@ window.DATA =
   ],
 
   "developments": [
+    {"date": "2026-12-17", "title": "Micron fiscal Q1 revenue hits $63.61bn at 87.0% gross margin; FQ2 guided to $68.0bn and RPO reaches ~$172bn", "summary": "Adjusted free cash flow hit $36.52bn in one quarter, lifting net cash to $114.4bn alongside a new $36bn buyback authorization, with CY27 HBM sold out and 29 long-term supply agreements signed. Management still sees CY27-28 supply staying tight for DRAM, while noting consumer weakness and export licensing weigh more on near-term NAND.", "companies": ["MU", "000660.KS", "005930.KS", "SNDK"], "narratives": ["memory-squeeze"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000042/a2027q1ex991-pressrelease.htm"},
+    {"date": "2026-12-16", "title": "Jabil raises FY27 AI-related revenue outlook to ~$27.6bn (+92% y/y) after $12.5bn Q1 beat", "summary": "Fiscal Q1 revenue climbed 51% y/y to $12.5bn, prompting management to lift full-year FY27 revenue guidance to $50.4bn and core operating margin to 6.5%. The broad step-up across cloud racks, liquid-cooled switches and equipment confirms physical AI assembly orders are still accelerating.", "companies": ["JBL"], "narratives": ["copper-to-optics"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/898293/000162828026079456/jbl-20261216ex991.htm"},
+    {"date": "2026-12-14", "title": "Oracle reaffirms $90-95bn FY27 CapEx and says FY27-FY30 AI buildout is fully funded; Cloud IaaS jumps 146% to $10.0bn", "summary": "After completing a $20bn equity-and-debt raise and securing ~$110bn of customer prepayments, customer-provided hardware and vendor financing, Oracle said its gigawatt Abilene campus finished ahead of schedule. The financing package eases near-term funding fears at the edge of hyperscaler capex even as RPO dipped $26bn sequentially to $638bn.", "companies": ["ORCL", "GOOGL", "META"], "narratives": ["financing", "gpu-residual"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/1341439/000119312526495937/orcl-ex99_1.htm"},
     {"date": "2026-12-10", "title": "TSMC November revenue reaches NT$561.91bn, up 63.5% year on year", "summary": "Revenue eased 4.3% from October's record and brought January-to-November sales to NT$5,047.52bn, up 45.3% on the year. Combined October and November sales keep Q4 comfortably on track for its US$52.3-54.3bn guidance even after tightened US remote-access rules.", "companies": ["TSM", "NVDA", "AVGO"], "narratives": ["packaging", "custom-silicon"], "sourceType": "company", "source": "https://investor.tsmc.com/english/monthly-revenue/2026"},
     {"date": "2026-12-09", "title": "Broadcom Q4 AI chip revenue jumps 245% to $22.3bn; Q1 guided to $26.0bn and FY27 outlook lifted to $125bn", "summary": "Total Q4 revenue nearly doubled to $35.44bn, with Q1 FY27 guided to about $38.7bn and a $20bn share buyback authorised through end-2027. CEO Hock Tan raised the FY27 AI semiconductor outlook from $115bn to $125bn and said demand still exceeds supply across wafers, memory and substrates.", "companies": ["AVGO", "TSM"], "narratives": ["custom-silicon", "packaging", "memory-squeeze"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/1730168/000173016826000089/avgo-11012026x8kxex99.htm"},
     {"date": "2026-12-09", "title": "NVIDIA files its delayed Q3 10-Q with no restatement, confirming control weaknesses and $118bn of credit-support guarantees", "summary": "Q3 revenue ($115.84bn, +103% y/y) and prior financials were unchanged, clearing immediate restatement risk, while management confirmed internal-control weaknesses, active SEC, DOJ and Commerce probes, and reasonably possible material export-control fines over certain Taiwan deliveries. The filing also detailed $118.0bn of maximum gross credit-support guarantees ($105.0bn for SB Energy, $9.5bn for power and systems VIEs, $3.5bn for neocloud land, power and shells) and $32bn of contingent neocloud commitments.", "companies": ["NVDA", "OPENAI"], "narratives": ["financing", "china"], "sourceType": "filing", "source": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-20261025.htm"},
