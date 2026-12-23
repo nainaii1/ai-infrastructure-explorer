@@ -16,23 +16,32 @@ Search with ⌘K or `/`. Company pages slide up as sheets. With the private `des
 it has five pages. The public site has three: a public This week and Record (from
 `desk-public.js`: no watchlist, amounts or price levels) and the Guide.
 
-- **This week.** The weekly issue (since 5 Dec 2026), readable in two or three
-  minutes: one headline and the list at a glance, then what changed, each idea
-  (buy, hold, avoid or exit) on a field coloured by its verdict with its
-  buy-up-to price, the one number that decides the next step, and its working
-  in folds, then up to three new opportunities found in the official numbers,
-  the chain layer by layer (heating, steady or cooling), the record and the
-  next two weeks. "Older memos" opens the old weekly memos, marked as
-  replaced. It never shows money of any kind.
-- **Record.** The legacy scorecard, September to 5 Dec 2026: every call
-  against SMH, frozen on 5 Dec 2026 with its losses. The new record is on
-  This week until this page is rebuilt.
-- **Signals.** Private: the tide, what needs a look today, the fund, shots and
-  core lanes with each name's state against its lines (watchlist names are
-  tagged), quick trades, and every name's chart. No money: since 5 Dec 2026
-  sizing, cash and positions live only in your separate portfolio dashboard.
-- **Workings.** The old memos in full, folded.
-- **Guide.** The field guide below: The chain, Storylines and Timeline.
+- **This week.** A tight 5-section PM brief (upgraded 17–18 Dec 2026): a compact
+  **Data Trust** strip (Prices, X health, Taiwan tape, SEC, SHA-256 hash-locked
+  issue count) and inline **Time Machine** replay pills in the dateline; one
+  headline beside a live **PM Blotter** (`$`, `NT$`, `₩`, `1D %`, `% vs line`,
+  catalyst countdown); a 1-line **Live radar** pulse strip; the **Model
+  portfolio** (Long/Short + cash in %, simulated track record vs `SMH`);
+  bulleted **What changed**; **3-Lens Idea Cards** (*Fundamental* metric chips
+  + 2-column bullets, *Technical* live `1D/5D/20D/RS/ATR/RSI` + chart,
+  *Narrative & Playbook* with imminent `<7d` catalyst highlight and blind
+  second opinion); and the **Catalyst calendar & next opportunities**.
+- **Record.** The **Model portfolio vs SMH** curve (Long/Short attribution,
+  `1.5%/yr` short borrow drag, worst drawdown), every idea entry-to-exit,
+  forecast Brier score vs base rate, and the frozen Sep–5 Dec legacy record
+  (losses included).
+- **Signals.** Private: the Data Trust strip, market tide, what needs a look,
+  active Long/Short ideas by verdict, the interactive **Quiet vs. Loud
+  Quadrant** (symlog factory acceleration vs healthy-roster X loudness,
+  separating direct MOPS dots from multi-name layer proxies), **Hype &
+  Narrative Radar** (AI lab/IPO drivers like OpenAI and Anthropic `$ANT` mapped
+  to liquid proxies + top public stocks with 72h velocity & polarity; replaces
+  the personal watchlist), the official factory **Tape**, and the **Scan**.
+- **Workings.** The issue's full working, the back-test labs, and the archived
+  old memos.
+- **Guide.** The field guide below: **The chain** (with live `Heating` /
+  `Steady` / `Cooling` factory badges when `desk.js` is present),
+  **Storylines**, and **Timeline**.
 
 - **The chain.** A mind map of the eleven layers on one spine, from the labs that pay for
   compute down to the power that runs it. Each layer card shows its drawing and what is short
@@ -109,12 +118,15 @@ names comes second. It never forces a call: "no change" is a good answer. How
 much to buy in ringgit is decided in your separate portfolio dashboard, and
 you place the trades. Research support, not advice.
 
-**The model fund (since 6 Dec 2026).** For a clear direction, the desk runs a
-paper fund in percentages: SMH as the core, the ideas it rates buy or hold
-(at most 15% each, 20% for all short-term ideas together) and cash, more of
-it when the market tide is out. Each issue says what to hold now and what to
-move ("add Micron from 5% to 10% under its buy-up-to price"). You turn the %
-into money in your dashboard. The record scores the fund against SMH.
+**The model portfolio (Long/Short, upgraded 17–18 Dec 2026).** For a clear
+direction and an honest simulated track record before real money follows, the
+desk runs a **Long/Short Model Portfolio** in percentages: `SMH` as core, long
+`buy`/`hold` ideas and short `short`/`avoid`/`exit` ideas (15% cap per single
+stock, 40% short book cap, 20% short-horizon cap, up to 130% gross, cash
+buffer by the tide). Global markets are open (US, Japan, Korea, Hong Kong,
+Taiwan, Europe, plus options/perps). The record scores it live against `SMH`
+with Long vs Short attribution, a `1.5%/yr` short borrow drag, and SHA-256
+hash-locked historical issues. No dollar amounts live on the desk.
 
 **Your time.** Monday and Wednesday evening, before the US open: a 3-line
 Telegram brief with the fund's direction. Saturday: one page and a 3-line
