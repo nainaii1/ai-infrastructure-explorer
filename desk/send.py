@@ -6,7 +6,7 @@ Telegram chat.
 """
 import sys
 
-from common import STATE_FILE, Telegram, load_env, load_json
+from common import STATE_FILE, Telegram, calendar_weekdays, load_env, load_json
 
 
 def main():
@@ -19,6 +19,7 @@ def main():
         print("Telegram is not set up yet (no token in desk/.env, or /start not sent to the bot).")
         return 1
     text = open(sys.argv[1], encoding="utf-8").read()
+    text = calendar_weekdays(text)
     Telegram(env["TELEGRAM_BOT_TOKEN"]).send(state["chatId"], text)
     print("sent {} characters".format(len(text)))
     return 0

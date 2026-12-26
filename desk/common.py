@@ -4,11 +4,27 @@ Standard library only. Nothing here decides anything; it just moves bytes.
 """
 import json
 import os
+import re
 import ssl
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+def calendar_weekdays(text):
+    """Correct abbreviated weekdays only for unambiguous, fully dated prose."""
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+    def correct(match):
+        day, month, year = match.groups()
+        try:
+            weekday = datetime(int(year), months.index(month) + 1, int(day)).weekday()
+        except ValueError:
+            return match[0]
+        return "Mon Tue Wed Thu Fri Sat Sun".split()[weekday] + match[0][3:]
+
+    return re.sub(r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\b", correct, text)
 
 DESK = Path(__file__).resolve().parent
 ROOT = DESK.parent

@@ -109,16 +109,18 @@
     foundry: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12"/>',
     equipment: '<path d="M12 3v6M8 9h8l-2 4h-4zM12 13v8M8 21h8"/>',
     materials: '<path d="M12 3l7 6-3 12H8L5 9z"/><path d="M5 9h14M12 3l-3 6 3 12 3-12z"/>',
-    power: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'
+    power: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+    robotics: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2.2 2.2M16.8 16.8L19 19M19 5l-2.2 2.2M7.2 16.8L5 19"/>'
   };
   const icon = (id, size) => `<svg class="ico" width="${size || 20}" height="${size || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ''}</svg>`;
   const FLOW_NODES = {
-    demand: [100, 110, 'Labs & hyperscalers'], neoclouds: [100, 250, 'Neoclouds'],
+    demand: [100, 70, 'Labs & hyperscalers'], neoclouds: [100, 180, 'Neoclouds'], robotics: [100, 290, 'Physical AI & robotics'],
     accelerators: [380, 70, 'Accelerators'], systems: [380, 180, 'Systems'], networking: [380, 290, 'Networking'],
     foundry: [640, 70, 'Foundry & packaging'], memory: [640, 180, 'Memory'], optics: [640, 290, 'Optics & lasers'],
     equipment: [830, 70, 'Fab equipment'], materials: [830, 180, 'Substrates'], power: [830, 290, 'Power & cooling']
   };
   const FLOW_EDGES = [['demand', 'accelerators'], ['demand', 'networking'], ['neoclouds', 'accelerators'], ['neoclouds', 'systems'],
+    ['robotics', 'accelerators'], ['robotics', 'systems'],
     ['accelerators', 'foundry'], ['accelerators', 'memory'], ['systems', 'memory'], ['networking', 'optics'], ['systems', 'power'],
     ['foundry', 'equipment'], ['foundry', 'materials'], ['memory', 'materials'], ['optics', 'power']];
   function flowMap(stats, heat) {
@@ -174,7 +176,7 @@
     const dir = last4 > prev4 ? 'up' : last4 < prev4 ? 'down' : 'flat';
     return { total, dir, svg: `<svg class="pulse" width="106" height="28" viewBox="0 0 106 28" role="img" aria-label="${total} developments in the last 12 weeks">${bars}</svg>`, last4, prev4 };
   }
-  const SHORTN = { 'memory-squeeze': 'Memory squeeze', 'laser-shortage': 'Laser shortage', 'copper-to-optics': 'Copper to optics', 'custom-silicon': 'Custom silicon', financing: 'Financing', 'power-constraint': 'Power', packaging: 'Packaging', 'gpu-residual': 'GPU residuals', china: 'China' };
+  const SHORTN = { 'memory-squeeze': 'Memory squeeze', 'laser-shortage': 'Laser shortage', 'copper-to-optics': 'Copper to optics', 'custom-silicon': 'Custom silicon', financing: 'Financing', 'power-constraint': 'Power', packaging: 'Packaging', 'gpu-residual': 'GPU residuals', china: 'China', 'physical-ai': 'Physical AI' };
   function overlap() {
     const cols = D.narratives, rows = D.companies.map(c => ({ c, ns: cols.filter(n => n.companies.includes(c.ticker)) })).filter(r => r.ns.length >= 2).sort((a, b) => b.ns.length - a.ns.length || a.c.name.localeCompare(b.c.name));
     if (!rows.length) return '';
@@ -210,7 +212,7 @@
   // One idea runs through the three pages: the chain as eleven layers, each drawn as the real thing it makes
   // or runs on. The Chain page walks it top to bottom; Storylines are the arguments that move it; the
   // Timeline is what changed and when. Every word comes from data.js; nothing here is a number of its own.
-  const LAYER_ART = { demand: 'hall', neoclouds: 'rack', accelerators: 'gpu', systems: 'server', networking: 'switch', optics: 'optic', memory: 'dram', foundry: 'wafer', equipment: 'litho', materials: 'substrate', power: 'pylon' };
+  const LAYER_ART = { demand: 'hall', neoclouds: 'rack', robotics: 'actuator', accelerators: 'gpu', systems: 'server', networking: 'switch', optics: 'optic', memory: 'dram', foundry: 'wafer', equipment: 'litho', materials: 'substrate', power: 'pylon' };
   const STAGE_LINE = { demand: ['Demand', 'Who pays for the compute'], compute: ['Compute', 'What the money builds'], supply: ['Supply', 'What it is made from, and runs on'] };
   const layerArt = id => objSVG(LAYER_ART[id] || 'chip', (byLayer[id] || {}).name || id);
   const pad2 = n => String(n).padStart(2, '0');
@@ -291,7 +293,7 @@
       </div></header>
       <div class="mm-bar"><div class="dwrap"><span class="mm-bar-l">Light up a storyline</span><div class="mm-lites">${D.narratives.map(narrChip).join('')}</div></div></div>
       <div class="dwrap mm-grid">
-        <figure class="mm${mmAnim && !REDUCED ? ' anim' : ''}" id="mm" aria-label="The AI supply chain as a map: eleven layers on one spine, each with its companies">
+        <figure class="mm${mmAnim && !REDUCED ? ' anim' : ''}" id="mm" aria-label="The AI supply chain as a map: twelve layers on one spine, each with its companies">
           <svg class="mm-wires" aria-hidden="true"></svg>${map}
         </figure>
         <aside class="mm-panel" id="mm-panel" aria-live="polite" aria-label="Reading panel"></aside>
@@ -1834,8 +1836,8 @@
 
   // The real things these companies make, drawn in ink with the desk's purple. One per call.
   const OBJ_OF = { MU: 'dram', '005930.KS': 'hbm', '000660.KS': 'hbm', SNDK: 'ssd', COHR: 'optic', TSM: 'wafer' };
-  const OBJ_LAYER = { memory: 'dram', optics: 'optic', foundry: 'wafer', accelerators: 'chip', networking: 'optic' };
-  const OBJ_NAME = { dram: 'a DRAM module', hbm: 'a stack of HBM memory', ssd: 'an NVMe flash drive', optic: 'an optical transceiver', wafer: 'a silicon wafer', chip: 'a chip package', hall: 'a data centre', rack: 'a rack of GPU servers', gpu: 'an accelerator with its HBM', server: 'an open server tray', switch: 'a network switch', litho: 'a lithography machine', substrate: 'package substrates', pylon: 'a power line' };
+  const OBJ_LAYER = { memory: 'dram', optics: 'optic', foundry: 'wafer', accelerators: 'chip', networking: 'optic', robotics: 'actuator' };
+  const OBJ_NAME = { dram: 'a DRAM module', hbm: 'a stack of HBM memory', ssd: 'an NVMe flash drive', optic: 'an optical transceiver', wafer: 'a silicon wafer', chip: 'a chip package', hall: 'a data centre', rack: 'a rack of GPU servers', gpu: 'an accelerator with its HBM', server: 'an open server tray', switch: 'a network switch', litho: 'a lithography machine', substrate: 'package substrates', pylon: 'a power line', actuator: 'a harmonic actuator joint' };
   function objKind(t) { return OBJ_OF[t] || OBJ_LAYER[(byTicker[t] || {}).layer] || 'chip'; }
   function objectSVG(t) { return objSVG(objKind(t), nameOf(t).split(' (')[0]); }
   function objSVG(k, label) {
@@ -1903,6 +1905,18 @@
         [46, 114, 52, 108].map((x, i) => `<line class="ob-line" x1="${x}" x2="${x}" y1="${i < 2 ? 20 : 34}" y2="${(i < 2 ? 20 : 34) + 6}"/>`).join('') +
         `<path class="ob-wire" d="M46 26 C 30 40, 14 42, 2 38"/><path class="ob-wire" d="M114 26 C 130 40, 146 42, 158 38"/><path class="ob-wire" d="M52 40 C 34 54, 16 56, 2 52"/><path class="ob-wire" d="M108 40 C 126 54, 144 56, 158 52"/>` +
         `<circle class="ob-led" cx="24" cy="38.6" r="2.2"/><circle class="ob-led" cx="136" cy="52.6" r="2.2"/><line class="ob-ground" x1="4" x2="156" y1="92" y2="92"/>`;
+    } else if (k === 'actuator') {
+      const teeth = Array.from({ length: 12 }, (_, i) => {
+        const a = (i * 30) * Math.PI / 180, x1 = (80 + 27 * Math.cos(a)).toFixed(1), y1 = (50 + 27 * Math.sin(a)).toFixed(1);
+        const x2 = (80 + 32 * Math.cos(a)).toFixed(1), y2 = (50 + 32 * Math.sin(a)).toFixed(1);
+        return `<line class="ob-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+      }).join('');
+      g = `<rect class="ob-metal" x="12" y="38" width="38" height="24" rx="3"/><rect class="ob-metal" x="110" y="38" width="38" height="24" rx="3"/>` +
+        `<line class="ob-rib" x1="24" x2="24" y1="42" y2="58"/><line class="ob-rib" x1="34" x2="34" y1="42" y2="58"/>` +
+        `<line class="ob-rib" x1="126" x2="126" y1="42" y2="58"/><line class="ob-rib" x1="136" x2="136" y1="42" y2="58"/>` +
+        `<circle class="ob-wafer" cx="80" cy="50" r="32"/>${teeth}<circle class="ob-ring" cx="80" cy="50" r="24"/>` +
+        `<circle class="ob-chip" cx="80" cy="50" r="14"/><circle class="ob-top" cx="80" cy="50" r="6"/>` +
+        `<circle class="ob-led" cx="19" cy="44" r="1.8"/><circle class="ob-led" cx="141" cy="56" r="1.8"/>`;
     } else {
       g = [0, 1, 2, 3, 4].map(i => `<rect class="ob-gold" x="${56 + i * 10}" y="16" width="4" height="10" rx=".6"/><rect class="ob-gold" x="${56 + i * 10}" y="74" width="4" height="10" rx=".6"/>`).join('') +
         `<rect class="ob-pkg" x="48" y="24" width="64" height="52" rx="5"/><rect class="ob-top" x="62" y="34" width="36" height="32" rx="2"/>`;

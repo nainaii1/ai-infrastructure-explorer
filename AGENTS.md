@@ -56,11 +56,16 @@ few months before following with real money. Every weekly issue and every
 a `fund`: target weights in % of a **Long/Short Model Portfolio** (SMH plus
 long `buy`/`hold` ideas and short `short`/`avoid`/`exit` ideas; 15% cap per
 name, 40% cap on the short book, 20% on short-horizon ideas, up to 130% gross).
-**Global markets open (18 Dec 2026):** Any market is fair game — US, Japan,
-Korea, Hong Kong, Taiwan, Europe (plus options and perps). Keep discovering
-quiet leaders early (like Elite Material and Alchip) wherever they trade; Mike
-will arrange broker access for non-US markets as needed. The record scores the
-Model Portfolio against SMH with Long vs Short attribution. No personal
+**Global markets open (18 Dec 2026) + Physical AI & Robotics layer (26 Dec 2026):**
+Any market is fair game — US, Japan, Korea, Hong Kong, Taiwan, Europe (plus
+options and perps). Keep discovering quiet leaders early (like Elite Material
+and Alchip) wherever they trade; Mike will arrange broker access for non-US
+markets as needed. Layer 12 (`robotics`: Physical AI & robotics) competes for
+the same Model Portfolio weights alongside semis: use global actuator/motion
+makers (`2049.TW`, `4583.TW`, `6324.T`, Taiwan MOPS robotics basket) as factory
+proof, with an ~80% trading focus on liquid US momentum and short plays (`BOT`,
+`HUMN`, `KOID`, `SYM`, `TER`, `TSLA`, plus SEC dilution/NAV-premium checks).
+The record scores the Model Portfolio against SMH with Long vs Short attribution. No personal
 watchlist is shown in the main flow (replaced by the **Hype & Narrative
 Radar**). Keep all prose short and bullet-ready (never dense walls of text).
 The desk never holds a dollar amount; Telegram carries the 3-line notes.
@@ -71,9 +76,9 @@ One web page with two parts.
 
 - **The guide** (`docs/`): a static, offline-first field guide to the AI
   hardware supply chain. `docs/data.js` is the curated product.
-- **The desk** (`desk/`): follows 11 X analysts (two sceptic seats,
-  @FundaAI and @labubu_trader, and two macro seats, @GavinSBaker and
-  @citrini; the roster is `desk/analysts.json`), collects their posts twice a day (10:00 and 23:00 MYT),
+- **The desk** (`desk/`): follows 13 X analysts (two sceptic seats,
+  @FundaAI and @labubu_trader, two macro seats, @GavinSBaker and
+  @citrini, plus robotics seats @GoingBallistic5 and @TheHumanoidHub; the roster is `desk/analysts.json`), collects their posts twice a day (10:00 and 23:00 MYT),
   reads the official numbers (Taiwan's monthly sales for the whole market,
   Korea's chip exports, TrendForce, SEC filings) and writes a weekly
   **issue** (`desk/memos/issues/`): the chain layer by layer, up to three
@@ -89,7 +94,7 @@ DM Sans and DM Mono, all built into `style.css`. Purple is the desk's own colour
 selection; green and red only data. Five pages: **This week**, **Record**, **Signals**
 (private: the tide, what needs a look, the tape of official factory
 numbers, the watchlist and every tracked name against its lines, in lanes; no money), **Workings** (the full memo, folded) and **Guide** (The chain,
-Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 11 layers drawn as
+Storylines, Timeline: rebuilt 1 Dec 2026 as an explainer site, each of the 12 layers drawn as
 the real thing it makes or runs on; since 6 Dec 2026 The chain is a mind map with a storyline
 bar and a reading panel, and the guide reads as a dense research page, not a landing page). A menu bar runs across the top on a computer; a tab bar sits at
 the bottom on a phone. Search with ⌘K or `/`.

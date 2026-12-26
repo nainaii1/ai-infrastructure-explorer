@@ -28,6 +28,14 @@ window.DATA =
       "watch": "Convertible pricing, capex-to-revenue, contract backlog, and what old GPUs resell for."
     },
     {
+      "id": "robotics",
+      "name": "Physical AI & robotics",
+      "stage": "demand",
+      "summary": "Embodied AI systems, warehouse and industrial automation, listed private-robotics vehicles, and the precision actuators (strain-wave gears, ball screws, planetary reducers) that make joints move.",
+      "constraint": "Actuator mechanics and unit economics. Vision-language-action software scales fast, but precision harmonic reducers, roller screws and frameless torque motors sit on multi-quarter machining lead times, while pure-play humanoids trade on scarcity and dilution.",
+      "watch": "Taiwan and Japan precision-motion revenue, factory order backlogs, closed-end NAV premiums, and SEC share-sale filings on listed robotics vehicles."
+    },
+    {
       "id": "accelerators",
       "name": "Accelerators & custom silicon",
       "stage": "compute",
@@ -706,6 +714,72 @@ window.DATA =
       "facts": [
         {"text": "Q3 2026 sales up 28%, organic up 19%; Electrical backlog up 46% on the year. Agreed to buy COL Group to add power-distribution capacity for data-center and utility markets in Europe.", "asOf": "2026-11-03", "source": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000037/etn09302026exhibit99.htm"}
       ]
+    },
+    {
+      "ticker": "SYM", "name": "Symbotic", "layer": "robotics", "hq": "US", "listed": true,
+      "what": "AI-powered autonomous warehouse robotics and high-density supply-chain automation systems.",
+      "role": "The largest liquid US pure-play proof point for commercial physical AI moving from pilot to GAAP-profitable deployment at scale.",
+      "bull": "Multi-billion-dollar contracted backlog, accelerating system deployments and a first full year of GAAP profitability in FY26.",
+      "bear": "Heavy customer concentration (Walmart) and lumpy system-installation revenue recognition.",
+      "watch": "Quarterly system deployments, non-Walmart customer wins and gross margin progression.",
+      "facts": [
+        {"text": "FY2026 revenue reached $2.8bn (+25% y/y) with Q4 revenue of $778m and the company's first full year of GAAP net income at $133m.", "asOf": "2026-11-23", "source": "https://ir.symbotic.com/news-events/news-releases/default.aspx"}
+      ]
+    },
+    {
+      "ticker": "TER", "name": "Teradyne", "layer": "robotics", "hq": "US", "listed": true,
+      "what": "AI semiconductor test equipment plus Teradyne Robotics (Universal Robots cobots and MiR autonomous mobile robots).",
+      "role": "Liquid US dual exposure to AI chip testing and profitable collaborative industrial robotics.",
+      "bull": "AI semiconductor test funds the business while the robotics segment returned to profitability with record Q3 revenue.",
+      "bear": "Robotics is still under 10% of total revenue, so the stock trades mainly on semi-test capex cycles.",
+      "watch": "Robotics segment quarterly revenue growth, operating profitability and OEM integration wins.",
+      "facts": [
+        {"text": "Q3 2026 total revenue was $1,306m, with Teradyne Robotics posting a record Q3 of $96m (+28% y/y) and returning to segment profitability.", "asOf": "2026-10-27", "source": "https://investors.teradyne.com/financials/quarterly-results"}
+      ]
+    },
+    {
+      "ticker": "BOT", "name": "RoboStrategy", "layer": "robotics", "hq": "US", "listed": true,
+      "what": "Nasdaq-listed closed-end management investment company holding venture-backed private robotics and physical AI stakes via SPVs (including Figure AI and Apptronik).",
+      "role": "A high-beta liquid US proxy for private humanoid valuations and a barometer of retail scarcity premiums versus underlying NAV.",
+      "bull": "Gives public-market access to private humanoid leaders and grows NAV per share when it issues equity above NAV.",
+      "bear": "Closed-end structure can swing violently between steep premiums and deep discounts to NAV; heavy reliance on private markups and above-NAV equity raises.",
+      "watch": "Monthly reported NAV per share, premium-to-NAV spread and SEC share-issuance filings.",
+      "facts": [
+        {"text": "Reported Net Asset Value (NAV) of $14.97 per share as of 30 Nov 2026 (~$366.6m net assets), up 26.9% in one month from $11.80 on 31 Oct 2026.", "asOf": "2026-12-01", "source": "https://robostrategy.co/"}
+      ]
+    },
+    {
+      "ticker": "6324.T", "name": "Harmonic Drive Systems", "layer": "robotics", "hq": "JP", "listed": true,
+      "what": "Precision strain-wave (harmonic) reduction gears and mechatronic actuators for industrial and humanoid robot joints.",
+      "role": "The global rotary-joint chokepoint: near-zero-backlash flexspline metallurgy required in humanoid shoulders, elbows and wrists.",
+      "bull": "Direct beneficiary of industrial-robot recovery and humanoid joint demand; bookings surged in 1H FY03/27.",
+      "bear": "Chinese domestic harmonic-gear makers are compressing prices at the low end; high operating leverage cuts both ways.",
+      "watch": "Quarterly consolidated bookings, humanoid-related order commentary and operating margin recovery.",
+      "facts": [
+        {"text": "1H FY03/27 net sales reached ¥36.12bn (+29.8% y/y) on record first-half bookings (+70.7% y/y); full-year FY03/27 net sales forecast raised to ¥78.0bn and operating income to ¥10.2bn.", "asOf": "2026-11-12", "source": "https://www.hds.co.jp/english/ir/"}
+      ]
+    },
+    {
+      "ticker": "2049.TW", "name": "HIWIN Technologies", "layer": "robotics", "hq": "TW", "listed": true,
+      "what": "Precision ball screws, linear guideways, DATORKER strain-wave gears and industrial/collaborative robots.",
+      "role": "Taiwan's monthly-reported factory pulse for precision motion control and non-Japan actuator supply.",
+      "bull": "Monthly MOPS sales hit consecutive all-time highs in late 2026 with ground ball-screw lead times stretching to 6.5 months.",
+      "bear": "Historically cyclical machine-tool exposure; robotics is still a minority share (~10%+) of total sales.",
+      "watch": "Monthly MOPS revenue y/y acceleration and humanoid/semiconductor actuator mix.",
+      "facts": [
+        {"text": "November 2026 official MOPS revenue reached a record NT$2.902bn (+33.0% y/y), bringing Jan-Nov 2026 revenue to NT$27.75bn (+25.9% y/y).", "asOf": "2026-12-10", "source": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html"}
+      ]
+    },
+    {
+      "ticker": "4583.TW", "name": "Apex Dynamics", "layer": "robotics", "hq": "TW", "listed": true,
+      "what": "High-precision low-backlash planetary gearboxes, racks and pinions for factory automation and robotic actuators.",
+      "role": "High-margin Taiwan motion-control supplier tracked monthly on MOPS for early turns in global automation demand.",
+      "bull": "Strong gross margins and fast-turn precision gearbox capacity outside Japan and China.",
+      "bear": "Smaller revenue base (~NT$320m/month) and sensitive to European/US industrial capex pauses.",
+      "watch": "Monthly MOPS revenue growth and order recovery from North American automation integrators.",
+      "facts": [
+        {"text": "November 2026 official MOPS revenue reached NT$319.8m, up 19.5% year on year.", "asOf": "2026-12-10", "source": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html"}
+      ]
     }
   ],
 
@@ -799,10 +873,22 @@ window.DATA =
       "counter": "NVIDIA is growing 106% with China valued at zero, so any reopening is upside. The chokepoints that matter most (EUV, photoresist, photonics-SOI) sit in the Netherlands, Japan and France, outside China's reach. Substitution of Chinese inputs is slow but underway.",
       "signposts": ["Chinese export permit cadence for InP and gallium", "NVIDIA China data-centre revenue re-entering guidance", "CXMT HBM qualification"],
       "companies": ["NVDA", "AXTI", "CXMT", "ASML", "SOI.PA", "TSM", "MTSI", "INTC"]
+    },
+    {
+      "id": "physical-ai",
+      "title": "Physical AI moves from demos to actuator bottlenecks",
+      "status": "building",
+      "summary": "Vision-language-action models are pulling software engineers into robotics, but scaling physical units hits precision-machining ceilings in harmonic gears, roller screws and actuators while public humanoid proxies trade on scarcity premiums.",
+      "case": "Actuators account for 40-60% of a humanoid robot's bill of materials. Precision motion orders are turning up ahead of headlines: Harmonic Drive bookings jumped 70.7% y/y in 1H FY03/27, HIWIN hit record monthly revenue in Nov 2026 (+33% y/y), and Symbotic reached full-year GAAP profitability at $2.8bn revenue.",
+      "counter": "Viral demos and teleoperated pilots outrun factory ROI. Listed robotics proxies and closed-end vehicles (like BOT at steep premiums to NAV) face sharp re-ratings when dilution hits or humanoid delivery timelines slip, while low-cost Chinese actuator makers squeeze Western margins.",
+      "signposts": ["Taiwan precision-motion monthly MOPS acceleration (HIWIN, Apex Dynamics)", "Harmonic Drive quarterly bookings and margin follow-through", "NAV premium and equity issuance cadence on listed robotics vehicles", "Commercial paid unit deployments versus pilot announcements"],
+      "companies": ["NVDA", "SYM", "TER", "BOT", "6324.T", "2049.TW", "4583.TW"]
     }
   ],
 
   "developments": [
+    {"date": "2026-12-10", "title": "HIWIN November revenue hits record NT$2.902bn (+33.0% y/y) as precision-motion demand accelerates", "summary": "Taiwan MOPS filings show HIWIN posting its second consecutive monthly revenue record in November 2026 (Jan-Nov +25.9% y/y), alongside +19.5% y/y growth at Apex Dynamics, confirming the precision-actuator and motion-control cycle is inflecting upward.", "companies": ["2049.TW", "4583.TW"], "narratives": ["physical-ai"], "sourceType": "company", "source": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html"},
+    {"date": "2026-11-23", "title": "Symbotic hits $2.8bn FY26 revenue (+25% y/y) and first full year of GAAP profitability ($133m)", "summary": "Fourth-quarter revenue reached $778m as autonomous warehouse deployments scaled, providing a profitable commercial benchmark for physical AI even as humanoid platforms remain early.", "companies": ["SYM"], "narratives": ["physical-ai"], "sourceType": "company", "source": "https://ir.symbotic.com/news-events/news-releases/default.aspx"},
     {"date": "2026-12-24", "title": "TrendForce: Samsung poised to reclaim HBM revenue leadership in 2027 (40% share) while SK hynix drops to 32%", "summary": "TrendForce projects Samsung's HBM revenue share rising from 34% in 2026 to 40% in 2027 on stable HBM4 performance, Rubin Ultra and MI500 ramps, and stronger pricing power, while Micron edges up from 21% to 23% and SK hynix drops from 45% to 32% on slightly lower blended NVIDIA HBM4 pricing. Overall HBM supply stays relatively tight in 2027, shifting the competitive advantage toward HBM4 qualification and pricing mix.", "companies": ["005930.KS", "000660.KS", "MU", "NVDA", "AMD"], "narratives": ["memory-squeeze"], "sourceType": "press", "source": "https://www.trendforce.com/presscenter/news/20261224-13372.html"},
     {"date": "2026-12-23", "title": "TrendForce cuts 2027 global AI server shipment growth forecast to 28-29% and ~8% in 2028", "summary": "TrendForce revised 2027 global AI server shipment growth down to 28-29% y/y (and ~8% in 2028), citing expanded US remote-access compute restrictions, post-midterm US data-center policy uncertainty and persistent shortages of HBM, CPUs, IC substrates and high-end MLCCs. Policy curbs and component imbalances, rather than end demand, are now setting the ceiling on 2H27-2028 rack shipments.", "companies": ["NVDA", "ORCL", "JBL", "SMCI"], "narratives": ["china", "packaging", "memory-squeeze"], "sourceType": "press", "source": "https://www.trendforce.com/presscenter/news/20261223-13370.html"},
     {"date": "2026-12-21", "title": "US Congress passes Export Controls Modernization Act (S. 6088) codifying AI chip, remote-access and allied tool curbs", "summary": "Passed unanimously by the Senate on 20 Dec and 331-0 by the House on 21 Dec, S. 6088 codifies advanced AI chip bans, remote-cloud access licensing, hardware tracking and a 150-day allied equipment alignment deadline, with President Trump stating he will sign the bill despite reservations. Separately on 23-24 Dec, the US and China extended their broader tariff and critical-minerals trade truce six months to 10 July 2027, keeping rare-earth flows open while advanced AI silicon remains restricted.", "companies": ["NVDA", "AMD", "ASML", "TSM"], "narratives": ["china"], "sourceType": "press", "source": "https://www.govinfo.gov/app/details/BILLS-119s6088enr"},

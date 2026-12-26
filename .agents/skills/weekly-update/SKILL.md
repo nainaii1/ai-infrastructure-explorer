@@ -32,13 +32,18 @@ the commands yourself; he does not use a terminal.
    drivers (e.g. Anthropic `$ANT`, OpenAI IPO watch) mapped to liquid
    supply-chain proxies. "Crowded & slowing" is a short/exit radar; "quiet &
    accelerating" is where longs are hunted.
-5. **Official numbers first — global markets open (18 Dec 2026).** The tape,
-   Taiwan monthly sales, Korea exports, SEC filings and company releases come
-   before anyone's relay. Any market is open — **US, Japan, Korea, Hong Kong,
-   Taiwan, Europe** (plus options and perps). Keep discovering quiet leaders
-   early across the whole global supply chain (as the scan did with Elite
-   Material and Alchip) wherever they are listed; Mike will arrange access to
-   Asian markets when a strong opportunity appears.
+5. **Official numbers first — global markets open (18 Dec 2026) & Physical AI / Robotics (26 Dec 2026).**
+   The tape, Taiwan monthly sales, Korea exports, SEC filings and company
+   releases come before anyone's relay. Any market is open — **US, Japan,
+   Korea, Hong Kong, Taiwan, Europe** (plus options and perps). Keep
+   discovering quiet leaders early across the whole global supply chain
+   (as the scan did with Elite Material and Alchip) wherever they are listed;
+   Mike will arrange access to Asian markets when a strong opportunity appears.
+   For Layer 12 (`robotics`), pair global actuator factory proof (Taiwan MOPS
+   robotics basket, HIWIN `2049.TW`, Apex `4583.TW`, Harmonic Drive `6324.T`)
+   with an **~80% focus on liquid US momentum and short plays** (`BOT`, `HUMN`,
+   `KOID`, `SYM`, `TER`, `TSLA`), checking SEC share sales and closed-end NAV
+   premiums before any long or short call.
 6. **Scannable writing — no walls of text.** Write every `assumes`, `think`,
    `buyUpToLogic`, `exitIf`, `plain`, and `changed` field as 2–3 short,
    punchy sentences (<=22 words each) so they render cleanly as bullet points.

@@ -67,6 +67,8 @@ LAYERS = {   # guide layer -> Taiwan basket (codes and names checked against the
                   "6274": "TUC", "2368": "GCE", "6488": "GlobalWafers"},
     "power": {"2308": "Delta", "2301": "Lite-On", "3017": "AVC", "3324": "Auras", "3653": "Jentech",
               "1519": "Fortune Electric", "1503": "Shihlin Electric", "1513": "Chung-Hsin"},
+    "robotics": {"2049": "HIWIN", "4583": "Apex Dynamics", "1590": "AirTAC", "4540": "TBI Motion",
+                 "1597": "ChiefTek", "2359": "Solomon"},
 }
 NO_BASKET = {"demand": "hyperscaler capex comes from results, not a monthly table",
              "neoclouds": "no official monthly number", "equipment": "no Taiwan basket yet"}
@@ -82,7 +84,10 @@ ALIASES = {"005930.KS": ["Samsung"], "000660.KS": ["Hynix"], "TSM": ["TSMC"], "M
            "ETN": ["Eaton"], "GEV": ["GE Vernova"], "CLS": ["Celestica"], "FN": ["Fabrinet"],
            "2383.TW": ["Elite Material"], "3661.TW": ["Alchip"], "3081.TWO": ["LandMark", "Landmark Optoelectronics"],
            "2345.TW": ["Accton"], "6669.TW": ["Wiwynn"], "2382.TW": ["Quanta"], "CXMT": ["CXMT", "ChangXin"],
-           "KIOXIA": ["Kioxia"], "2408.TW": ["Nanya"]}
+           "KIOXIA": ["Kioxia"], "2408.TW": ["Nanya"],
+           "SYM": ["Symbotic"], "TER": ["Teradyne"], "BOT": ["RoboStrategy"], "HUMN": ["HUMN"], "KOID": ["KOID"],
+           "TSLA": ["Tesla", "Optimus"], "6324.T": ["Harmonic Drive"], "2049.TW": ["HIWIN", "Hiwin"],
+           "4583.TW": ["Apex Dynamics"]}
 NOT_TICKERS = {"USD", "AI", "CEO", "GPU", "HBM", "TSMC", "DRAM", "NAND", "CPU", "EPS", "IPO", "ETF", "B", "M", "K", "T", "BN"}
 
 # Private / pre-IPO narrative drivers that move the AI supply chain (Hype Radar).
@@ -108,6 +113,22 @@ NARRATIVE_DRIVERS = [
      "terms": ["ByteDance", "Doubao"], "cashtags": [],
      "proxies": ["NVDA", "TSM", "AVGO", "005930.KS"],
      "why": "China hyperscale AI capex and HBM / accelerator pull-through"},
+    {"id": "FIGURE", "name": "Figure AI", "stage": "Private · Physical AI",
+     "terms": ["Figure AI", "Figure 02", "Figure 03", "Helix"], "cashtags": [],
+     "proxies": ["BOT", "HUMN", "KOID", "NVDA"],
+     "why": "Flagship US humanoid lab; drives private-SPV NAV premiums ($BOT), US humanoid ETFs and actuator supply chains"},
+    {"id": "OPTIMUS", "name": "Tesla Optimus", "stage": "Physical AI catalyst",
+     "terms": ["Optimus", "Tesla Bot"], "cashtags": ["TSLA"],
+     "proxies": ["TSLA", "HUMN", "KOID", "2049.TW"],
+     "why": "Highest-visibility humanoid production ramp; sets market expectations for actuator volume and cost-down"},
+    {"id": "UNITREE", "name": "Unitree Robotics", "stage": "Private · China robotics",
+     "terms": ["Unitree", "Unitree G1", "Unitree H1"], "cashtags": [],
+     "proxies": ["KOID", "HUMN", "2049.TW", "NVDA"],
+     "why": "China low-cost humanoid hardware benchmark — tests Western OEM pricing power and component margins"},
+    {"id": "PHYSICAL_AI", "name": "Physical Intelligence (π)", "stage": "Private · Robot VLA",
+     "terms": ["Physical Intelligence", "π0", "VLA model", "Embodied AI"], "cashtags": [],
+     "proxies": ["NVDA", "SYM", "TER", "HUMN"],
+     "why": "Foundation models for general-purpose robot control pulling software engineers into robotics"},
 ]
 
 

@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -49,12 +50,16 @@ STAGE_LIMIT = 180         # one timeline, the Telegram inbox, or the alert check
 
 # ---------------------------------------------------------------- time limits
 
+class StageTimeout(Exception):
+    """A whole stage expired. Retrying an individual request cannot help."""
+
+
 @contextmanager
 def stage_limit(seconds, what):
-    """Raise TimeoutError if the block runs longer than `seconds`, so one stuck
+    """Raise StageTimeout if the block runs longer than `seconds`, so one stuck
     step is skipped like any other failure and the rest of the run goes on."""
     def on_alarm(signum, frame):
-        raise TimeoutError("{} took over {}s".format(what, seconds))
+        raise StageTimeout("{} took over {}s".format(what, seconds))
     old = signal.signal(signal.SIGALRM, on_alarm)
     signal.alarm(seconds)
     try:
@@ -129,6 +134,8 @@ def fetch_status(user, sid):
     protected, or subscriber-only)."""
     try:
         d = get_json_retry(STATUS.format(u=user, i=sid), tries=2)   # a deleted post is a real 404
+    except StageTimeout:
+        raise
     except Exception as e:
         print("  fxtwitter failed for {}/{}: {}".format(user, sid, e))
         return None
@@ -222,9 +229,12 @@ def get_json_retry(url, tries=RETRIES):
     """fxtwitter answers a working profile with a spurious 404, 5xx or TCP reset
     on a fair share of calls. Retry with backoff; only a failure on every try
     counts against the handle."""
+    request_url = url
     for n in range(tries):
         try:
-            d = get_json(url)
+            d = get_json(request_url)
+            if d.get("code") == 404 and "with_replies=" in url:
+                request_url = url + "&_=" + str(int(time.time()))
             if d.get("code") == 200 or n == tries - 1:
                 return d
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
@@ -232,6 +242,8 @@ def get_json_retry(url, tries=RETRIES):
                 raise
             if isinstance(e, urllib.error.HTTPError) and e.code not in (404, 429, 500, 502, 503, 504):
                 raise
+            if isinstance(e, urllib.error.HTTPError) and e.code == 404 and "with_replies=" in url:
+                request_url = url + "&_=" + str(int(time.time()))
         time.sleep(1.5 + 2.5 * n)
 
 
@@ -273,35 +285,51 @@ def _recover_self_parents(handle, recs, seen):
     return recovered
 
 
-def collect_timeline(handle, cutoff, seen):
+def collect_timeline(handle, cutoff, seen, last_ok=None, out=None):
     """New posts from one public timeline, newest first, back to `cutoff` or
-    the first page that holds nothing new. The feed includes replies (since
+    a run of known posts overlapping the last successful read. The feed includes replies (since
     4 Nov 2026): the handle's own replies are kept, other people's replies in
     the same threads are skipped. Missing self-thread parents are recovered."""
-    out, cursor = [], None
+    if out is None:
+        out = []
+    cursor = None
     me = handle.lower()
     batch_ids = set()
-    for _ in range(MAX_PAGES):
-        url = TIMELINE.format(h=handle) + ("&cursor=" + cursor if cursor else "")
-        d = get_json_retry(url)
-        if d.get("code") != 200:
-            raise RuntimeError("fxtwitter answered {} {}".format(d.get("code"), d.get("message")))
+    for page in range(1, MAX_PAGES + 1):
+        url = TIMELINE.format(h=handle)
+        if cursor:
+            url += "&" + urllib.parse.urlencode({"cursor": cursor})
+        try:
+            d = get_json_retry(url)
+            if d.get("code") != 200 or not isinstance(d.get("results"), list):
+                raise ValueError("invalid timeline response, code {}".format(d.get("code")))
+            if page == 1 and not d["results"]:
+                raise ValueError("empty first page")
+        except Exception as e:
+            raise RuntimeError("page {}: {}".format(page, e)) from e
         newer = 0
+        overlap = 0
         for t in d.get("results") or []:
             rec = shape(t, "timeline", handle)
             if not rec["postedAt"] or rec["postedAt"] < cutoff:
                 continue          # old or pinned
             newer += 1
-            if rec["id"] in seen or rec["id"] in batch_ids:
-                continue          # already stored
             by = (rec.get("author") or "").lower()
             rp = (rec.get("repostedBy") or "").lower()
             if by != me and rp != me:
                 continue          # someone else's reply in the thread
+            if rec["id"] in batch_ids:
+                continue
             batch_ids.add(rec["id"])
-            out.append(attach_parent(rec))
+            if rec["id"] in seen:
+                if by == me and last_ok and rec["postedAt"] <= last_ok:
+                    overlap += 1
+                continue
+            overlap = 0
+            out.append(rec)
+            attach_parent(rec)
         cursor = (d.get("cursor") or {}).get("bottom")
-        if not newer or not cursor:
+        if not newer or not cursor or overlap >= 3:
             break
     if out:
         out.extend(_recover_self_parents(handle, out, seen))
@@ -442,9 +470,10 @@ def collect_telegram(tg, state):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--days", type=int, default=3,
+    ap.add_argument("--days", type=int,
                     help="how far back to read a timeline (first run uses 14)")
     ap.add_argument("--no-telegram", action="store_true")
+    ap.add_argument("--x-only", action="store_true", help="refresh only X posts and feed health")
     ap.add_argument("--dedupe", action="store_true",
                     help="remove duplicate post IDs from desk/store/posts/ and exit")
     ap.add_argument("--skip-if-recent", type=int, metavar="MINUTES",
@@ -467,13 +496,13 @@ def main():
     start_watchdog()
     state = load_json(STATE_FILE, {})
     first_run = not state.get("seen")
-    days = max(args.days, 14 if first_run else 0)
+    days = max(args.days if args.days is not None else 3, 14 if first_run else 0)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     seen = set(state.get("seen", []))
     fails = state.setdefault("failures", {})
     roster = load_json(DESK / "analysts.json", {"analysts": []})["analysts"]
 
-    env = load_env()
+    env = {} if args.x_only or args.no_telegram else load_env()
     tg = Telegram(env["TELEGRAM_BOT_TOKEN"]) if env.get("TELEGRAM_BOT_TOKEN") else None
 
     collected, problems = [], []
@@ -481,9 +510,11 @@ def main():
     ok_handles, failed_handles = [], []
     for a in roster:
         h = a["handle"]
+        got = []
+        prev_ok = (health.get(h) or {}).get("lastOk")
         try:
             with stage_limit(STAGE_LIMIT, "@" + h):
-                got = collect_timeline(h, cutoff, seen)
+                collect_timeline(h, cutoff, seen, prev_ok if args.days is None else None, got)
             collected.extend(got)
             fails[h] = 0
             ok_handles.append(h)
@@ -492,8 +523,10 @@ def main():
         except Exception as e:
             fails[h] = fails.get(h, 0) + 1
             failed_handles.append(h)
-            prev_ok = (health.get(h) or {}).get("lastOk")
-            health[h] = {"lastOk": prev_ok, "lastErr": str(e)[:120], "fails": fails[h], "lastNew": 0}
+            collected.extend(got)
+            health[h] = {"lastOk": prev_ok, "lastErr": str(e)[:120], "fails": fails[h], "lastNew": len(got)}
+            if got:
+                print("@{}: keeping {} posts from partial read".format(h, len(got)))
             print("@{}: FAILED ({}), {} in a row".format(h, e, fails[h]))
             if fails[h] >= FAIL_ALERT_AFTER and (fails[h] - FAIL_ALERT_AFTER) % 4 == 0:
                 problems.append("@{} has failed {} runs in a row: {}".format(h, fails[h], e))
@@ -509,7 +542,7 @@ def main():
 
     added = save_posts(collected, state)
 
-    if not args.no_telegram:
+    if not args.no_telegram and not args.x_only:
         try:
             import alerts
             with stage_limit(STAGE_LIMIT, "price alerts"):
@@ -523,21 +556,23 @@ def main():
                 filings.run(tg=tg, state=state)
         except Exception as e:
             print("filings: FAILED ({})".format(e))
-    try:
-        import tape                         # official factory numbers: the Taiwan panel's monthly revenue (since 5 Dec 2026)
-        with stage_limit(STAGE_LIMIT, "the tape"):
-            problems.extend(tape.run(state=state))
-    except Exception as e:
-        print("tape: FAILED ({})".format(e))
-
-    state["lastRun"] = now_iso()
-    state["lastAdded"] = len(added)
+    if not args.x_only:
+        try:
+            import tape
+            with stage_limit(STAGE_LIMIT, "the tape"):
+                problems.extend(tape.run(state=state))
+        except Exception as e:
+            print("tape: FAILED ({})".format(e))
+        state["lastRun"] = now_iso()
+        state["lastAdded"] = len(added)
     hist = state.setdefault("passHistory", [])
-    hist.append({"at": state["lastRun"], "ok": len(ok_handles), "total": len(roster),
+    hist.append({"at": now_iso(), "ok": len(ok_handles), "total": len(roster),
                  "added": len(added), "failed": failed_handles})
     state["passHistory"] = hist[-20:]
     save_json(STATE_FILE, state)
     print("saved {} new post(s)".format(len(added)))
+    if args.x_only:
+        return int(bool(failed_handles))
 
     if problems and tg and state.get("chatId"):
         tg.send(state["chatId"], "Desk collector problem:\n" + "\n".join(problems) +

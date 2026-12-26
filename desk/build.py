@@ -47,7 +47,7 @@ import sys
 from pathlib import Path
 
 from common import (DESK, LATEST_PRICES, PRICES_DIR, ROOT, SIGNALS, SITE, SPLITS, STATE_FILE, STORE, load_json, now_iso,
-                    save_json, watchlist)
+                    calendar_weekdays, save_json, watchlist)
 
 MEMOS = DESK / "memos"
 EVENTS = MEMOS / "events"
@@ -1014,6 +1014,7 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
     failed_now = [h for h in handles if (fails.get(h) or 0) > 0]
     ok_now = len(handles) - len(failed_now)
     x_status = "ok" if not failed_now else ("warn" if len(failed_now) <= 3 else "err")
+    latest_pass = (state.get("passHistory") or [{}])[-1]
 
     tw_entries = [e for e in (tape_store.get("entries") or []) if str(e.get("series", "")).startswith("tw.rev.")]
     tw_periods = sorted({e.get("period") for e in tw_entries if e.get("period")})
@@ -1043,8 +1044,8 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
         "prices": {"status": px_status, "asOf": (s_now or {}).get("asOf"), "count": px_count,
                    "suspects": open_suspects, "barFlags": b_flags, "tampered": tampered,
                    "hashedIssues": (record or {}).get("hashedCount", 0)},
-        "x": {"status": x_status, "lastRun": state.get("lastRun"), "ok": ok_now, "total": len(handles),
-              "failed": failed_now, "lastAdded": state.get("lastAdded"),
+        "x": {"status": x_status, "lastRun": latest_pass.get("at", state.get("lastRun")), "ok": ok_now, "total": len(handles),
+              "failed": failed_now, "lastAdded": latest_pass.get("added", state.get("lastAdded")),
               "handles": {h: health.get(h) or {"fails": fails.get(h, 0)} for h in handles},
               "passes": (state.get("passHistory") or [])[-8:]},
         "tape": {"status": tw_status, "lastRun": tape_store.get("lastRun"), "period": tw_latest,
@@ -1056,7 +1057,7 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
 
 
 # Thin baskets (<4 names) are NOT valid layer proxies for US/global stocks (avoids plotting NVDA/AMD on 2 Taiwan ASIC names)
-PROXY_LAYERS = {"systems", "optics", "memory", "foundry", "materials", "power"}
+PROXY_LAYERS = {"systems", "optics", "memory", "foundry", "materials", "power", "robotics"}
 
 
 def quadrant_for_page(sc, issues, s_now, tech=None):
@@ -1233,6 +1234,9 @@ def main():
     state = load_json(STATE_FILE, {})
     sc_raw = load_json(STORE / "scan.json", None)
     tech = tech_metrics(data, hist, s_now, BENCH)
+    # Display copies only. The ledger above always sees the original issue.
+    issues = [dict(x, changed=[calendar_weekdays(line) for line in x["changed"]])
+              if x.get("changed") else x for x in issues]
     issue_hist = [{k: x.get(k) for k in ("date", "kind", "headline", "changed", "fund", "ideas", "opportunities", "chain", "calendar")
                    if k in x} for x in issues]
     desk = {"quotes": quotes, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "collectorLastRun": state.get("lastRun"),

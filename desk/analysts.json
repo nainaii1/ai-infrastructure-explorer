@@ -66,6 +66,18 @@
       "name": "Citrini",
       "focus": "Macro, positioning and thematic research (added 11 Nov 2026)",
       "role": "macro"
+    },
+    {
+      "handle": "GoingBallistic5",
+      "name": "Scott Walter",
+      "focus": "Robotics and digital-manufacturing veteran: actuator kinematics, BOM costs and factory-floor reality (added 27 Dec 2026)",
+      "role": "idea source"
+    },
+    {
+      "handle": "TheHumanoidHub",
+      "name": "The Humanoid Hub",
+      "focus": "Humanoid robotics deployments, funding rounds, China/US hardware launches and retail narrative velocity (added 27 Dec 2026)",
+      "role": "sentiment"
     }
   ]
 }
