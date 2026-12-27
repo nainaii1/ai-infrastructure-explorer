@@ -689,14 +689,28 @@ def what_changed(memos, calls, events):
 # ---------------------------------------------------------------- price history
 
 def load_bars():
-    """Daily bars for every block in the sheet's price_history tab, or {} if the
-    sheet cannot be read (everything built from bars then keeps its last copy)."""
+    """Daily bars from the sheet's price_history tab, supplemented by free yfinance
+    bars (desk/store/yf_bars.json) for any global/TPEx ticker the sheet omits or
+    returns #N/A on (preserving historical sheet closes for existing ledger ideas)."""
+    data = {}
     try:
         import support
-        return support.load()
+        data = support.load()
     except Exception as ex:
         print("WARNING: price history not read ({}); charts, tide, freezes and the setup lab keep their last copy".format(ex))
-        return {}
+    yf_store = load_json(STORE / "yf_bars.json", {})
+    for t, rows in (yf_store.get("bars") or {}).items():
+        if t in data and len(data[t]) >= 20:
+            continue
+        parsed = []
+        for r in rows:
+            try:
+                parsed.append((__import__("datetime").date.fromisoformat(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4])))
+            except Exception:
+                continue
+        if parsed:
+            data[t] = parsed
+    return data
 
 
 def tested_levels(data):
@@ -1035,6 +1049,10 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
     sec_pending = sum(int(v.get("insiderPending") or 0) for v in sec_names.values())
     sec_status = "ok" if radar_store.get("lastRun") and sec_pending == 0 else ("warn" if radar_store.get("lastRun") else "err")
 
+    hunt_store = load_json(STORE / "hunter.json", None)
+    gh_ok = sum(1 for g in ((hunt_store or {}).get("github") or []) if g.get("stars"))
+    hunt_status = "ok" if (hunt_store and (hunt_store.get("tickerCount") or 0) >= 20 and gh_ok >= 2) else ("warn" if hunt_store else "err")
+
     px_count = len((s_now or {}).get("prices") or {})
     tampered = (record or {}).get("tampered") or []
     px_status = "err" if (tampered or any(f["kind"] == "stale" for f in b_flags)) else ("warn" if (open_suspects or b_flags) else ("ok" if px_count else "err"))
@@ -1052,6 +1070,10 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
                  "in": tw_in, "total": tw_total, "recentProblems": len(tw_recent_probs),
                  "koreaLast": {"period": kr_last.get("period"), "date": kr_last.get("date"), "yoy": kr_last.get("yoy")} if kr_last else None},
         "sec": {"status": sec_status, "lastRun": radar_store.get("lastRun"), "covered": sec_covered, "pending": sec_pending},
+        "hunter": {"status": hunt_status, "asOf": (hunt_store or {}).get("asOf"),
+                   "tickers": (hunt_store or {}).get("tickerCount", 0),
+                   "counts": (hunt_store or {}).get("counts") or {},
+                   "githubOk": gh_ok, "githubTotal": len((hunt_store or {}).get("github") or [])},
         "issue": {"date": issues[-1]["date"], "kind": issues[-1]["kind"]} if issues else None,
     }
 
@@ -1255,6 +1277,7 @@ def main():
             "issues": [{"date": x["date"], "kind": x["kind"], "headline": x.get("headline")} for x in issues][::-1],
             "issueHistory": issue_hist,
             "trust": trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=hist, record=record),
+            "hunter": load_json(STORE / "hunter.json", None),
             "quadrant": quadrant_for_page(sc_raw, issues, s_now, tech=tech),
             "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
     (SITE / "desk.js").write_text(

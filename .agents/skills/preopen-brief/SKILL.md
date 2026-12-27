@@ -19,6 +19,7 @@ support, not advice. Run the commands yourself; he does not use a terminal.
 ```bash
 python3 desk/collect.py --skip-if-recent 60
 python3 desk/prices.py                          # today's dated snapshot; prints any DATA CHECK line
+python3 desk/hunter.py --brief                  # Trade Hunter: live breakouts, short float, options IV, SEC traps, GitHub pulse
 python3 desk/prep.py --since <latest issue date>
 python3 desk/tape.py show --days 5
 python3 desk/filings.py --recent 96

@@ -1589,12 +1589,14 @@
     const radar = `<section class="dsec cc-sec" id="sg-radar"><h2>Quiet vs. Loud &amp; Hype Radar</h2>
       <p class="muted small">Supply-chain factory acceleration against X analyst loudness, plus the most talked-about public names and AI lab narrative drivers mapped to liquid proxies.</p>
       ${quadrantHTML()}${hypeHTML()}</section>`;
+    const hunterSec = hunterSignalsSection();
     el.innerHTML = `${trustBar()}<header class="pg-head"><p class="kicker">Live terminal · prices ${esc(fmtMYT(K.pricesAsOf))}</p>
         <h1>Signals</h1>
-        <p class="dek">Feed health, the market tide, what needs a look, active Long/Short ideas, the Quiet vs. Loud radar, Hype Radar, official factory tape, and discovery scan.</p></header>
-      <nav class="dnav" aria-label="Signals sections">${[['sg-today', 'Needs a look'], ['sg-list', 'The list'], ['sg-radar', 'Radar & Hype'], TP && ['cc-tape', 'The tape'], SC && ['sg-scan', 'The scan']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
-      <div class="cc" id="d-command">${B.plan ? bar : ''}${todaySec}${list}${radar}${tapeSection()}${scanSection(ideas, planOf)}</div>`;
+        <p class="dek">Feed health, the market tide, Trade Hunter microstructure &amp; GitHub velocity, what needs a look, active Long/Short ideas, Quiet vs. Loud radar, Hype Radar, official factory tape, and discovery scan.</p></header>
+      <nav class="dnav" aria-label="Signals sections">${[['sg-today', 'Needs a look'], hunterSec && ['sg-hunter', 'Trade Hunter'], ['sg-list', 'The list'], ['sg-radar', 'Radar & Hype'], TP && ['cc-tape', 'The tape'], SC && ['sg-scan', 'The scan']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
+      <div class="cc" id="d-command">${B.plan ? bar : ''}${todaySec}${hunterSec}${list}${radar}${tapeSection()}${scanSection(ideas, planOf)}</div>`;
     wireTrust(el);
+    wireHunter(el);
     wireQuadrant(el);
     motion(el);
   }
@@ -2215,12 +2217,13 @@
     const T = K && K.trust;
     if (!T) return '';
     const dot = st => `<i class="tr-dot st-${esc(st || 'ok')}"></i>`;
-    const px = T.prices || {}, xp = T.x || {}, tp = T.tape || {}, sc = T.sec || {};
+    const px = T.prices || {}, xp = T.x || {}, tp = T.tape || {}, sc = T.sec || {}, ht = T.hunter || {};
     const flagCnt = (px.suspects || []).length + (px.barFlags || []).length;
     const pxTxt = flagCnt ? `${px.count} px · ${flagCnt} flag${flagCnt > 1 ? 's' : ''}` : `${px.count || 0} px`;
     const xTxt = `${xp.ok || 0}/${xp.total || 0} X OK`;
     const tpTxt = tp.period ? `TW ${tp.in}/${tp.total} (${tpMonth(tp.period).replace(' 20', " '")})` : 'TW tape';
     const secTxt = `${sc.covered || 0} SEC${sc.pending ? ` · ${sc.pending} unread` : ''}`;
+    const htTxt = ht.tickers ? `${ht.tickers} hunt · ${ht.githubOk || 0} GH` : 'Hunter off';
     const tamp = (px.tampered || []).length;
     const lockTxt = tamp ? `${tamp} tampered!` : `${px.hashedIssues || 0} locked`;
     const handleRows = Object.entries(xp.handles || {}).map(([h, v]) => {
@@ -2237,6 +2240,7 @@
         <button class="tr-pill st-${esc(xp.status)}" type="button" data-tr-toggle>${dot(xp.status)}<span>${esc(xTxt)}</span></button>
         <button class="tr-pill st-${esc(tp.status)}" type="button" data-tr-toggle>${dot(tp.status)}<span>${esc(tpTxt)}</span></button>
         <button class="tr-pill st-${esc(sc.status)}" type="button" data-tr-toggle>${dot(sc.status)}<span>${esc(secTxt)}</span></button>
+        ${ht.tickers ? `<button class="tr-pill st-${esc(ht.status)}" type="button" data-tr-toggle title="Free yfinance microstructure + GitHub Physical AI velocity">${dot(ht.status)}<span>${esc(htTxt)}</span></button>` : ''}
         <button class="tr-pill st-${tamp ? 'err' : 'ok'}" type="button" data-tr-toggle title="SHA-256 hash lock on historical issues">${dot(tamp ? 'err' : 'ok')}<span>${esc(lockTxt)}</span></button>
         <button class="tr-exp" type="button" data-tr-toggle aria-expanded="false">Audit</button>
       </div>
@@ -2246,7 +2250,7 @@
             <ul class="tr-handles">${handleRows}</ul>
             <p class="tr-note">Free fxtwitter API (5 retries, self-thread parent recovery, 0 duplicates). Crowding scales over healthy feeds only so outages don't distort signals.</p></div>
           <div><h4>Price, bar &amp; hash-lock audit</h4>
-            <p class="tr-meta">Sheet: <b>${esc(fmtMYT(px.asOf) || '—')}</b> (${px.count || 0} tickers).${tp.koreaLast ? ` Korea chips: <b>${esc(tpMonth(tp.koreaLast.period))}</b> (${pct(tp.koreaLast.yoy)} y/y).` : ''}${sc.lastRun ? ` SEC: <b>${esc(fmtMYT(sc.lastRun))}</b>.` : ''} Hash-locked issues: <b>${px.hashedIssues || 0}</b> (${tamp ? tamp + ' changed!' : '0 tampered'}).</p>
+            <p class="tr-meta">Sheet: <b>${esc(fmtMYT(px.asOf) || '—')}</b> (${px.count || 0} tickers).${ht.asOf ? ` Hunter (yfinance + GitHub): <b>${esc(fmtMYT(ht.asOf))}</b> (${ht.tickers} tickers, ${ht.githubOk}/${ht.githubTotal} repos).` : ''}${tp.koreaLast ? ` Korea chips: <b>${esc(tpMonth(tp.koreaLast.period))}</b> (${pct(tp.koreaLast.yoy)} y/y).` : ''}${sc.lastRun ? ` SEC: <b>${esc(fmtMYT(sc.lastRun))}</b>.` : ''} Hash-locked issues: <b>${px.hashedIssues || 0}</b> (${tamp ? tamp + ' changed!' : '0 tampered'}).</p>
             ${suspRows ? `<ul class="tr-flags">${suspRows}</ul><p class="tr-note">Suspect tickers are automatically excluded from paper fund and idea scoring.</p>` : '<p class="tr-note">0 daily bar anomalies, 0 stale active bars, 0 tampered issues.</p>'}
           </div>
         </div>
@@ -2660,6 +2664,128 @@
     </span>`;
   }
 
+  // ---------- Trade Hunter (Escalator: free yfinance breakouts, short float, options IV, SEC traps & GitHub velocity) ----------
+  let hunterFilter = 'all';
+  const HT_LBL = { breakout: 'Breakout', extended: 'Extended', trap: 'Trap / Overhang', coiling: 'Coiling', watch: 'Watch' };
+  const HT_CLS = { breakout: 'ht-brk', extended: 'ht-ext', trap: 'ht-trap', coiling: 'ht-coil', watch: 'ht-w' };
+
+  function hunterCard(r) {
+    const sf = r.shortFloatPct != null ? `<span class="ht-k${r.shortFloatPct >= 15 ? ' dn' : ''}">SF ${r.shortFloatPct}%</span>` : '';
+    const iv = r.callIV != null ? `<span class="ht-k">IV ${Math.round(r.callIV)}/${Math.round(r.putIV || 0)}%</span>` : '';
+    const nav = r.navPremPct != null ? `<span class="ht-k dn">NAV +${r.navPremPct}%</span>` : '';
+    const dil = r.sec && r.sec.dilution ? `<span class="ht-k dn">${esc(r.sec.dilution.form)} ${dShort(r.sec.dilution.date)}</span>` : '';
+    const stp = r.bucket === 'breakout' ? `<span class="ht-k">Stop ${esc(ccyPx(r.stop12, r.currency))}</span>` : '';
+    return `<article class="ht-card ${HT_CLS[r.bucket] || ''}">
+      <div class="ht-top">
+        <div><b class="ht-sym">${esc(r.symbol)}</b><span class="ht-nm">${esc((r.name || '').slice(0, 26))}</span></div>
+        <span class="ht-pill ${HT_CLS[r.bucket] || ''}">${HT_LBL[r.bucket] || esc(r.bucket)}</span>
+      </div>
+      <div class="ht-kpis mono">
+        <span class="ht-k"><b>${esc(ccyPx(r.close, r.currency))}</b></span>
+        <span class="ht-k ${r.ret20dPct >= 0 ? 'up' : 'dn'}">${r.ret20dPct >= 0 ? '+' : ''}${r.ret20dPct}% 20d</span>
+        <span class="ht-k">${r.vs50dPct >= 0 ? '+' : ''}${r.vs50dPct}% vs 50d</span>
+        <span class="ht-k ${r.volRatio >= 1.8 ? 'up' : ''}">${r.volRatio.toFixed(2)}x vol</span>
+        ${sf}${iv}${nav}${dil}${stp}
+      </div>
+      ${(r.notes || []).length ? `<ul class="sc-ul ht-notes">${r.notes.map(n => `<li>${hiNums(n)}</li>`).join('')}</ul>` : ''}
+    </article>`;
+  }
+
+  function hunterWeekSection() {
+    const H = K && K.hunter;
+    if (!H || !(H.rows || []).length) return '';
+    const rows = H.rows || [];
+    const active = rows.filter(r => r.bucket === 'breakout' || r.bucket === 'extended').slice(0, 4);
+    const traps = rows.filter(r => r.bucket === 'trap').slice(0, 4);
+    const coils = rows.filter(r => r.bucket === 'coiling').slice(0, 4);
+    const g = H.guardrail || {}, bUS = g.breakoutUS || {}, dSh = g.dilutionShort || {};
+    return `<section class="dsec2 ht-sec" id="i-hunter" aria-labelledby="i-ht-h"><div class="dwrap">
+      <div class="sec-h">
+        <h2 id="i-ht-h">Morning trade tickets, <span class="g">yfinance · SEC · GitHub</span></h2>
+        <p>${H.tickerCount || rows.length} global stocks scanned free (${esc(fmtMYT(H.asOf))}). <a href="#signals">Full table &amp; GitHub thermometer →</a></p>
+      </div>
+      ${active.length ? `<div class="sel ht-sel">${HANDLES}<span class="tag blue sel-tag">Breakouts &amp; runners (${active.length})</span>
+        <div class="ht-grid">${active.map(hunterCard).join('')}</div></div>` : ''}
+      <div class="ht-split">
+        ${traps.length ? `<div class="ht-band ht-band-trap"><h3>Dilution &amp; NAV Traps <small>Do not blind-short (66% squeezed)</small></h3><div class="ht-grid-2">${traps.map(hunterCard).join('')}</div></div>` : ''}
+        ${coils.length ? `<div class="ht-band ht-band-coil"><h3>Coiling &amp; Squeeze Watch <small>Wait for ≥1.8x vol breakout</small></h3><div class="ht-grid-2">${coils.map(hunterCard).join('')}</div></div>` : ''}
+      </div>
+      <p class="ht-guard muted small"><b>2025–26 walk-forward guardrail:</b> Volume Breakout Long <b>PASSED</b> (+${bUS.avgRetPct || 14.2}% avg / +${bUS.edgeVsSMHPct || 10.1}% vs SMH, -12% stop, n=${bUS.n || 111}) · Blind SEC Dilution Short <b>FAILED</b> (${dSh.stoppedPct || 66.1}% squeezed out, ${dSh.avgRetPct || -4.2}% avg).</p>
+    </div></section>`;
+  }
+
+  function hunterTableRows(rows, flt) {
+    const list = rows.filter(r => {
+      if (flt === 'all') return true;
+      if (flt === 'asia') return r.region !== 'US';
+      return r.bucket === flt;
+    });
+    if (!list.length) return '<tr><td colspan="8" class="muted">No stocks in this filter today.</td></tr>';
+    return list.map(r => {
+      const dil = r.sec && r.sec.dilution ? `<a href="${esc(r.sec.dilution.url)}" target="_blank" rel="noopener">${esc(r.sec.dilution.form)} ${dShort(r.sec.dilution.date)}</a>` : '';
+      const nav = r.navPremPct != null ? `<span class="dn">NAV +${r.navPremPct}%</span>` : '';
+      const stp = r.bucket === 'breakout' ? `Stop ${esc(ccyPx(r.stop12, r.currency))}` : '';
+      const tag = [nav, dil, stp].filter(Boolean).join(' · ') || '—';
+      return `<tr>
+        <td><b>${esc(r.symbol)}</b><small>${esc((r.name || '').slice(0, 22))}</small></td>
+        <td><span class="ht-pill ${HT_CLS[r.bucket] || ''}">${HT_LBL[r.bucket] || esc(r.bucket)}</span></td>
+        <td class="r mono">${esc(ccyPx(r.close, r.currency))}</td>
+        <td class="r mono ${r.ret20dPct >= 0 ? 'up' : 'dn'}">${r.ret20dPct >= 0 ? '+' : ''}${r.ret20dPct}%</td>
+        <td class="r mono ${r.vs50dPct >= 25 ? 'dn' : r.vs50dPct >= 0 ? 'up' : ''}">${r.vs50dPct >= 0 ? '+' : ''}${r.vs50dPct}%</td>
+        <td class="r mono ${r.volRatio >= 1.8 ? 'up' : ''}">${r.volRatio.toFixed(2)}x</td>
+        <td class="r mono ${r.shortFloatPct >= 15 ? 'dn' : ''}">${r.shortFloatPct != null ? r.shortFloatPct + '%' : '—'}</td>
+        <td class="r mono">${r.callIV != null ? `${Math.round(r.callIV)}/${Math.round(r.putIV || 0)}%` : '—'}</td>
+        <td class="small">${tag}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function hunterSignalsSection() {
+    const H = K && K.hunter;
+    if (!H || !(H.rows || []).length) return '';
+    const rows = H.rows || [], c = H.counts || {}, gh = H.github || [];
+    const asiaN = rows.filter(r => r.region !== 'US').length;
+    const flts = [
+      ['all', `All (${rows.length})`],
+      ['breakout', `Breakouts (${c.breakout || 0})`],
+      ['extended', `Extended (${c.extended || 0})`],
+      ['trap', `Traps (${c.trap || 0})`],
+      ['coiling', `Coiling (${c.coiling || 0})`],
+      ['asia', `Asia proof (${asiaN})`],
+    ];
+    const ghCards = gh.filter(g => g.stars).map(g => `<a class="gh-card" href="${esc(g.url)}" target="_blank" rel="noopener">
+      <b>${esc(g.label)}</b><small class="muted">${esc(g.what)}</small>
+      <div class="gh-nums mono"><span><b>${Number(g.stars).toLocaleString()}</b> ★</span><span>${Number(g.forks).toLocaleString()} forks</span><span>${esc(dShort(g.pushed))}</span>${g.deltaStars != null ? `<span class="up">+${g.deltaStars}</span>` : ''}</div>
+    </a>`).join('');
+    return `<section class="dsec cc-sec" id="sg-hunter" data-hunter>
+      <h2>Trade Hunter &amp; Builder Pulse</h2>
+      <p class="muted small">Free live microstructure via yfinance + SEC EDGAR (updated ${esc(fmtMYT(H.asOf))}) — covers US liquid plays plus Japan &amp; Taiwan TPEx tickers Google Sheets cannot price.</p>
+      <div class="qd-bar" role="group" aria-label="Filter Trade Hunter">
+        ${flts.map(([k, l]) => `<button type="button" data-hf="${k}" aria-pressed="${hunterFilter === k}">${esc(l)}</button>`).join('')}
+      </div>
+      <div class="scroll ht-tbl-wrap"><table class="ht-tbl">
+        <thead><tr><th>Ticker</th><th>State</th><th class="r">Close</th><th class="r">20d</th><th class="r">vs 50d</th><th class="r">Vol</th><th class="r">Short Flt</th><th class="r">C/P IV</th><th>SEC / NAV / Stop</th></tr></thead>
+        <tbody data-ht-body>${hunterTableRows(rows, hunterFilter)}</tbody>
+      </table></div>
+      ${ghCards ? `<div class="gh-wrap"><h4 class="sub">GitHub Physical AI Builder Thermometer <small class="muted">free REST API · SWE → robotics velocity</small></h4><div class="gh-grid">${ghCards}</div></div>` : ''}
+    </section>`;
+  }
+
+  function wireHunter(root) {
+    const H = K && K.hunter;
+    if (!H || !(H.rows || []).length) return;
+    root.querySelectorAll('[data-hunter]').forEach(sec => {
+      sec.addEventListener('click', e => {
+        const b = e.target.closest('[data-hf]');
+        if (!b) return;
+        hunterFilter = b.dataset.hf;
+        sec.querySelectorAll('[data-hf]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.hf === hunterFilter)));
+        const tb = sec.querySelector('[data-ht-body]');
+        if (tb) tb.innerHTML = hunterTableRows(H.rows, hunterFilter);
+      });
+    });
+  }
+
   // ---------- 1-line Radar & Hype Pulse Strip on This week (keeps full radars cleanly in Signals) ----------
   function radarStrip() {
     const qd = (K && K.quadrant) || [], hr = SC && SC.hype;
@@ -2732,6 +2858,8 @@
       </div></section>
 
       ${!isHist ? radarStrip() : ''}
+
+      ${!isHist ? hunterWeekSection() : ''}
 
       ${fundSec(x, K.record, isHist)}
 

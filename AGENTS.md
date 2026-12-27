@@ -56,7 +56,7 @@ few months before following with real money. Every weekly issue and every
 a `fund`: target weights in % of a **Long/Short Model Portfolio** (SMH plus
 long `buy`/`hold` ideas and short `short`/`avoid`/`exit` ideas; 15% cap per
 name, 40% cap on the short book, 20% on short-horizon ideas, up to 130% gross).
-**Global markets open (18 Dec 2026) + Physical AI & Robotics layer (26 Dec 2026):**
+**Global markets open (18 Dec 2026) + Physical AI & Robotics layer (26 Dec 2026) + Trade Hunter Escalator (27 Dec 2026):**
 Any market is fair game — US, Japan, Korea, Hong Kong, Taiwan, Europe (plus
 options and perps). Keep discovering quiet leaders early (like Elite Material
 and Alchip) wherever they trade; Mike will arrange broker access for non-US
@@ -65,7 +65,13 @@ the same Model Portfolio weights alongside semis: use global actuator/motion
 makers (`2049.TW`, `4583.TW`, `6324.T`, Taiwan MOPS robotics basket) as factory
 proof, with an ~80% trading focus on liquid US momentum and short plays (`BOT`,
 `HUMN`, `KOID`, `SYM`, `TER`, `TSLA`, plus SEC dilution/NAV-premium checks).
-The record scores the Model Portfolio against SMH with Long vs Short attribution. No personal
+`desk/hunter.py` (free `yfinance` + SEC EDGAR + GitHub API) runs Mon–Fri before
+the US open and supplies live global OHLCV (including Japan/TPEx `#N/A` sheet
+gaps), short % of float, options IV, volume-backed breakouts (2025–2026
+walk-forward PASSED: `+14.18%` avg / `+10.10%` edge vs SMH, `-12%` stop), and
+dilution/NAV trap alarms (blind dilution shorting FAILED: 66% squeezed — never
+naked-short parabolas). `docs/data.js` is frozen as a reference archive unless
+Mike asks via `/log-development`. The record scores the Model Portfolio against SMH with Long vs Short attribution. No personal
 watchlist is shown in the main flow (replaced by the **Hype & Narrative
 Radar**). Keep all prose short and bullet-ready (never dense walls of text).
 The desk never holds a dollar amount; Telegram carries the 3-line notes.

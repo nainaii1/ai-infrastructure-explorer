@@ -76,6 +76,7 @@ layers of the chain after a results season (step 5), plus the monthly box
 ```bash
 python3 desk/collect.py --skip-if-recent 60   # posts, the bot inbox, alerts, SEC radar, Taiwan panel
 python3 desk/prices.py                         # today's dated snapshot; prints any DATA CHECK line
+python3 desk/hunter.py --brief                 # Trade Hunter: yfinance global bars, volume breakouts, short float, IV, SEC traps, GitHub pulse
 python3 desk/scan.py --brief --refresh         # discovery: Taiwan leads, layer temperatures, the crowd
 python3 desk/prep.py --since <last issue date> # the week's posts -> desk/store/reading.md
 python3 desk/tape.py show --days 8
@@ -313,13 +314,12 @@ in the background, open `http://localhost:8791/#week` (a browser tool, or at
 least `curl -s localhost:8791/desk.js | grep -c '"fund"'`), confirm the issue
 and the fund show, then stop the server.
 
-## 8. The guide
+## 8. The guide (frozen archive since 27 Dec 2026)
 
-Add 0-3 of the week's biggest dated developments to `docs/data.js`, newest
-first, following the `log-development` rules (primary sources, no prices, no
-subscriber posts, never a watchlist ticker). A company joins the guide only by
-sitting on a constraint. Bump `meta.updated`; `python3 docs/check.py` must
-show 0 errors. A quiet week adds none.
+`docs/data.js` is frozen as a reference archive to keep weekly compute focused on
+trade setups and the Trade Hunter. Do not spend weekly run time editing
+`docs/data.js` unless Mike explicitly asks via `/log-development`. Still run
+`python3 docs/check.py` (0 errors) before pushing `docs/desk-public.js`.
 
 ## 9. Telegram
 
