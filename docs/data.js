@@ -6,7 +6,7 @@ window.DATA =
 {
   "meta": {
     "title": "AI Infrastructure Explorer",
-    "updated": "2026-12-26",
+    "updated": "2026-12-27",
     "disclaimer": "Research notes, not investment advice. Figures are as reported by the cited source on the stated date."
   },
 
@@ -450,7 +450,8 @@ window.DATA =
         {"text": "CEO expects the memory shortage to last until the end of 2030.", "asOf": "2026-08-28", "source": "https://x.com/aleabitoreddit/status/2093252439973777674"},
         {"text": "Samsung and SK hynix stockpiles reported below ten days of supply; KB Securities forecasts the tightest supply conditions in history next year.", "asOf": "2026-09-07", "source": "https://x.com/aleabitoreddit/status/2096858276290015563"},
         {"text": "Q3 2026 revenue 104.6tn won with operating profit 83.3tn won, an 80% margin; net profit 39.8tn won; net cash 98.7tn won. Long-term agreements with 14 customers cover more than 50% of 2027 and 2028 capacity; HBM4 expected to pass HBM3E in volume and revenue in Q4.", "asOf": "Q3 2026", "source": "https://news.skhynix.com/en/q3-2026-business-results/"},
-        {"text": "TrendForce projects SK hynix HBM revenue share to decline from 45% in 2026 to 32% in 2027 as slightly lower blended HBM4 pricing with NVIDIA constrains revenue growth despite expanding shipment volume.", "asOf": "2026-12-24", "source": "https://www.trendforce.com/presscenter/news/20261224-13372.html"}
+        {"text": "TrendForce projects SK hynix HBM revenue share to decline from 45% in 2026 to 32% in 2027 as slightly lower blended HBM4 pricing with NVIDIA constrains revenue growth despite expanding shipment volume.", "asOf": "2026-12-24", "source": "https://www.trendforce.com/presscenter/news/20261224-13372.html"},
+        {"text": "Completed development and started early mass production of 8-High 32GB HBM4E (32Gb 1c DRAM dies, 12nm base die, Advanced MR-MUF), delivering over 16Gbps per pin and more than 20% better power efficiency than HBM4; 12-High 48GB HBM4E began sampling in June.", "asOf": "2026-12-27", "source": "https://news.skhynix.com/en/mass-production-hbm4e/"}
       ]
     },
     {
@@ -887,6 +888,7 @@ window.DATA =
   ],
 
   "developments": [
+    {"date": "2026-12-27", "title": "SK hynix starts early mass production of 8-High 32GB HBM4E (>16Gbps/pin, >20% better power efficiency)", "summary": "SK hynix pulled in mass production of its 8-High 32GB HBM4E—combining 32Gb 1c DRAM dies, a 12nm base die and Advanced MR-MUF—to supply production-grade qualification units as Big Tech demand shifts toward 8-High stacks, after beginning 12-High 48GB sampling in June. Coming three days after TrendForce projected Samsung overtaking SK hynix in 2027 HBM revenue share, the pull-in shows SK hynix defending its next-generation HBM lead on manufacturability and power efficiency.", "companies": ["000660.KS", "005930.KS", "MU", "NVDA"], "narratives": ["memory-squeeze"], "sourceType": "company", "source": "https://news.skhynix.com/en/mass-production-hbm4e/"},
     {"date": "2026-12-10", "title": "HIWIN November revenue hits record NT$2.902bn (+33.0% y/y) as precision-motion demand accelerates", "summary": "Taiwan MOPS filings show HIWIN posting its second consecutive monthly revenue record in November 2026 (Jan-Nov +25.9% y/y), alongside +19.5% y/y growth at Apex Dynamics, confirming the precision-actuator and motion-control cycle is inflecting upward.", "companies": ["2049.TW", "4583.TW"], "narratives": ["physical-ai"], "sourceType": "company", "source": "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_11_0.html"},
     {"date": "2026-11-23", "title": "Symbotic hits $2.8bn FY26 revenue (+25% y/y) and first full year of GAAP profitability ($133m)", "summary": "Fourth-quarter revenue reached $778m as autonomous warehouse deployments scaled, providing a profitable commercial benchmark for physical AI even as humanoid platforms remain early.", "companies": ["SYM"], "narratives": ["physical-ai"], "sourceType": "company", "source": "https://ir.symbotic.com/news-events/news-releases/default.aspx"},
     {"date": "2026-12-24", "title": "TrendForce: Samsung poised to reclaim HBM revenue leadership in 2027 (40% share) while SK hynix drops to 32%", "summary": "TrendForce projects Samsung's HBM revenue share rising from 34% in 2026 to 40% in 2027 on stable HBM4 performance, Rubin Ultra and MI500 ramps, and stronger pricing power, while Micron edges up from 21% to 23% and SK hynix drops from 45% to 32% on slightly lower blended NVIDIA HBM4 pricing. Overall HBM supply stays relatively tight in 2027, shifting the competitive advantage toward HBM4 qualification and pricing mix.", "companies": ["005930.KS", "000660.KS", "MU", "NVDA", "AMD"], "narratives": ["memory-squeeze"], "sourceType": "press", "source": "https://www.trendforce.com/presscenter/news/20261224-13372.html"},
