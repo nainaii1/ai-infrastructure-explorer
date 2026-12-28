@@ -1,238 +1,41 @@
 # AI Infrastructure Explorer
 
-A one-page field guide to the AI hardware supply chain: who sits in which layer,
-what constrains each layer right now, the storylines that explain the tape, and
-a dated, sourced log of what has changed.
+[**Live explorer**](https://nainaii1.github.io/ai-infrastructure-explorer/)
 
-Open `docs/index.html` by double-clicking it. No server, no build, no dependencies.
-AI agents (Antigravity, Codex, Claude): read `AGENTS.md` first.
+A source-linked guide to the hardware supply chain behind AI. The project helps readers understand who supplies each layer, where capacity is constrained, which narratives are competing, and what has changed based on dated evidence.
 
-## What it is
+## What it does
 
-Since 1 Dec 2026 the page follows design D: warm paper and ink (a Night button switches;
-the choice is remembered), with a chip logo and a little purple for the desk's own things.
-A menu bar runs across the top on a computer; on a phone there is a tab bar at the bottom.
-Search with ⌘K or `/`. Company pages slide up as sheets. With the private `desk.js` present
-it has five pages. The public site has three: a public This week and Record (from
-`desk-public.js`: no watchlist, amounts or price levels) and the Guide.
+- Explore 12 supply-chain layers, including physical AI and robotics, with company dossiers.
+- Trace narrative connections and dated developments to public filings, company disclosures and other attributed sources.
+- Read the public research issues and historical record, with returns distinguished from personal holdings. Public issue dates and build timestamps are shown separately; refreshing a bundle does not mean the underlying research is current.
 
-- **This week.** A tight 5-section PM brief (upgraded 17–18 Dec 2026): a compact
-  **Data Trust** strip (Prices, X health, Taiwan tape, SEC, SHA-256 hash-locked
-  issue count) and inline **Time Machine** replay pills in the dateline; one
-  headline beside a live **PM Blotter** (`$`, `NT$`, `₩`, `1D %`, `% vs line`,
-  catalyst countdown); a 1-line **Live radar** pulse strip; the **Model
-  portfolio** (Long/Short + cash in %, simulated track record vs `SMH`);
-  bulleted **What changed**; **3-Lens Idea Cards** (*Fundamental* metric chips
-  + 2-column bullets, *Technical* live `1D/5D/20D/RS/ATR/RSI` + chart,
-  *Narrative & Playbook* with imminent `<7d` catalyst highlight and blind
-  second opinion); and the **Catalyst calendar & next opportunities**.
-- **Record.** The **Model portfolio vs SMH** curve (Long/Short attribution,
-  `1.5%/yr` short borrow drag, worst drawdown), every idea entry-to-exit,
-  forecast Brier score vs base rate, and the frozen Sep–5 Dec legacy record
-  (losses included).
-- **Signals.** Private: the Data Trust strip, market tide, what needs a look,
-  active Long/Short ideas by verdict, the interactive **Quiet vs. Loud
-  Quadrant** (symlog factory acceleration vs healthy-roster X loudness,
-  separating direct MOPS dots from multi-name layer proxies), **Hype &
-  Narrative Radar** (AI lab/IPO drivers like OpenAI and Anthropic `$ANT` mapped
-  to liquid proxies + top public stocks with 72h velocity & polarity; replaces
-  the personal watchlist), the official factory **Tape**, and the **Scan**.
-- **Workings.** The issue's full working, the back-test labs, and the archived
-  old memos.
-- **Guide.** The field guide below: **The chain** (with live `Heating` /
-  `Steady` / `Cooling` factory badges when `desk.js` is present),
-  **Storylines**, and **Timeline**.
+## Architecture
 
-- **The chain.** A mind map of the eleven layers on one spine, from the labs that pay for
-  compute down to the power that runs it. Each layer card shows its drawing and what is short
-  there now; its companies branch off on both sides (hover one for what it does, click for its
-  dossier). A storyline bar lights up the companies a story touches. A reading panel beside the
-  map shows the open layer (what it is, what is short, what would change it, its companies,
-  the storylines through it, the latest developments) or storyline (the case, the counter, the
-  signposts); with nothing open it shows what changed lately. `#map/<layer>` links open a layer.
-- **Storylines.** An index of the nine stories with where each stands (building, consensus,
-  contested, fading) and how much the guide has logged lately, then each story in full: the
-  case against the counter, the signposts that would settle it, who it touches, the latest
-  developments.
-- **Timeline.** Every dated development, newest first, grouped by month, each with its source
-  type and a link to the source. Filter by storyline or by source (filing, company, press,
-  analyst).
+`docs/data.js` (curated source-linked guide) → `docs/check.py` (schema and reference checks) → browser UI in `docs/` → GitHub Pages.
 
-Every company and narrative has a link (`index.html#c/NVDA`,
-`index.html#n/memory-squeeze`) so a note can point at it.
+The independently generated `docs/desk-public.js` is the public research projection. The private operating data, collector configuration and portfolio records are not part of the public app. The source code supports separate private and public views. Research is not investment advice.
 
-## Files
+## Run and verify
 
-```
-README.md          this file
-AGENTS.md          the rulebook for AI agents (Antigravity, Codex, Claude)
-CLAUDE.md          points to AGENTS.md
-docs/              the web page (GitHub Pages serves this folder)
-  index.html       the page
-  style.css        the styles
-  app.js           the rendering and routing
-  data.js          THE PRODUCT: layers, companies, narratives, developments
-  check.py         validates data.js (run before committing)
-  desk-public.js   generated by desk/build.py: the public slice, committed weekly
-  desk.js          generated by desk/build.py: the private desk pages (not committed)
-desk/              the desk: collector, prices, scan, issue builder, record, background jobs
-  launchd/         the three background-job files
-  memos/, store/   private, never committed (store/archive/ holds retired notes)
-```
-
-## How to update it
-
-`docs/data.js` is a hand-edited file. It is `window.DATA = { ... }` around a JSON
-object, so keep it valid JSON: double quotes, no trailing commas.
-
-- **Something happened.** Add an entry to `developments` with an ISO `date`, a
-  one-line `title`, a two-sentence `summary`, the `companies` it touches, the
-  `narratives` it bears on, a `sourceType` (`filing`, `company`, `press`,
-  `analyst`) and the `source` URL. If it changes a company's picture, update
-  that company's `bull`, `bear` or `watch` text and add the number to its
-  `facts`.
-- **A new company matters.** Add it to `companies` with its `layer`. Include it
-  only if it sits on a constraint; the map is a guide, not a census.
-- **A storyline changes shape.** Edit the narrative's `status`
-  (`building`, `consensus`, `contested`, `fading`), its `case` or `counter`.
-- **A layer's constraint moves.** Edit `constraint` and `watch` on the layer.
-
-Then run:
-
-```bash
+```sh
+python3 -m http.server 8000 --directory docs
+# Open http://localhost:8000
 python3 docs/check.py
+python3 docs/check_public.py
+node --check docs/app.js
 ```
 
-It parses the file, checks every reference resolves, that every fact and
-development has a source URL, and prints an inventory. Bump `meta.updated`.
+[Public data validation](https://github.com/nainaii1/ai-infrastructure-explorer/actions/workflows/public-quality.yml) checks the guide schema, public snapshot shape, issue-date ordering and JavaScript syntax. Stale issues are flagged separately from structural failures.
 
-Rules: no number without a source, no development without a date, no company
-without a reason to be on the map.
+## Repository guide
 
-## The desk
+| Path | Purpose |
+| --- | --- |
+| `docs/index.html`, `docs/style.css`, `docs/app.js` | Browser interface |
+| `docs/data.js` | Curated supply-chain dataset |
+| `docs/desk-public.js` | Generated public research projection |
+| `docs/check.py`, `docs/check_public.py` | Validation |
+| `desk/` | Research/build source; the private runtime inputs are excluded |
 
-**What it is for.** Your personal AI analyst for AI-infrastructure stocks. It
-finds and times a few names that can multiply, without a bad run eating the
-money you live on. Finding new opportunities comes first; re-reading the same
-names comes second. It never forces a call: "no change" is a good answer. How
-much to buy in ringgit is decided in your separate portfolio dashboard, and
-you place the trades. Research support, not advice.
-
-**The model portfolio (Long/Short, upgraded 17–18 Dec 2026).** For a clear
-direction and an honest simulated track record before real money follows, the
-desk runs a **Long/Short Model Portfolio** in percentages: `SMH` as core, long
-`buy`/`hold` ideas and short `short`/`avoid`/`exit` ideas (15% cap per single
-stock, 40% short book cap, 20% short-horizon cap, up to 130% gross, cash
-buffer by the tide). Global markets are open (US, Japan, Korea, Hong Kong,
-Taiwan, Europe, plus options/perps). The record scores it live against `SMH`
-with Long vs Short attribution, a `1.5%/yr` short borrow drag, and SHA-256
-hash-locked historical issues. No dollar amounts live on the desk.
-
-**Your time.** Monday and Wednesday evening, before the US open: a 3-line
-Telegram brief with the fund's direction. Saturday: one page and a 3-line
-note, 2-3 minutes. The first Saturday of the month: 5-10 minutes, with a
-blind re-check of every idea. Other days: nothing, unless something material
-happened, and then a note you can read in under a minute. Read the page on
-your computer at `http://localhost:8791/#week`.
-
-**The weekly issue** (Saturday 13:30 MYT) answers five questions:
-
-1. **What is happening in the chain**, layer by layer, from official numbers
-   first (Taiwan's monthly sales, Korea's chip exports, TrendForce, company
-   filings), posts second.
-2. **Where the next opportunities are.** A scan reads the monthly sales of
-   every Taiwan-listed electronics and power company and flags the ones
-   speeding up before the crowd talks about them. A lead becomes an idea only
-   after a valuation check and a blind second opinion.
-3. **What to buy, hold, avoid or exit, and why.** Each idea says what the
-   price already assumes, where the desk differs, why now, what would end it,
-   the next check (a date, a number and who reports it), a buy-up-to price
-   with its valuation logic, and the case against. Long ideas run 12-36
-   months; short ones have an end date.
-4. **What changed** since last week, and only that.
-5. **How good the record is.** Every idea is scored against SMH from the
-   first close after the issue that opened it, and every forecast is scored
-   against how often such things happen anyway. Nothing can be edited after
-   the fact. The September to December scorecard is kept, frozen, as the
-   legacy record.
-
-**The analysts.** 11 X analysts (`desk/analysts.json`, two sceptic seats and
-two macro seats) are a source, not the decision: they show what the retail
-crowd believes. Each idea carries a crowd read (quiet, building or crowded)
-so you can see when a story is already priced. A blind second opinion, from a
-fresh session that never sees the desk's own view, checks every new idea.
-
-**Between Saturdays** (the daily check, 10:30 MYT Sunday to Friday) the desk
-reads everything new and logs the official numbers the day they print. A
-note reaches you only when an idea's exit trigger is hit, an idea changes
-verdict, a result or filing changes the case, a company sells new shares or an
-insider trades big, the market weather turns, or something is broken.
-
-- **Price alerts.** Each idea's buy-up-to price, and any exit lines on the
-  names you watch, are checked against your price sheet twice a day; Telegram
-  tells you when a name crosses one.
-- **SEC radar.** Twice a day the collector reads the SEC's free filing feed
-  for every US-listed name the desk follows: a new share sale, an executive or
-  big holder buying or selling on the open market (USD 100k+ buys, 250k+
-  sales), or a late report. Information only: it never moves a line. It needs
-  `SEC_CONTACT=` and an email in `desk/.env`.
-- **The tape.** Korea's chip exports (first 10 days, first 20 days, full
-  month), the monthly revenue of 12 Taiwanese supply-chain companies, and
-  TrendForce's DRAM and NAND contract price direction, logged from the
-  source. Nothing is estimated. Private.
-- **Event reads.** The day after results or a next check, the desk reads the
-  company's own release and says whether it confirms, is mixed for, or
-  breaks the idea, against the threshold the issue named in advance.
-
-**The one-way feed.** The desk never opens your portfolio. Each build writes a
-private file, `desk/store/signals.json`: every name's verdict, lines, state,
-thesis, what would end it and its next event. Your portfolio dashboard reads
-it to do the sizing. Nothing flows back. `desk/sync_theses.py` shows which
-level numbers in the dashboard differ, and changes them only when you say yes.
-
-A watchlist name you set to **capped** (since 2 Dec 2026) also gets two exit
-lines from its chart floors: a daily close below step 1 says sell half, below
-step 2 sell the rest, and Telegram warns you on that close.
-
-Everything the desk collects or writes stays on this Mac (it is gitignored),
-because this repo is public and some forwarded posts are subscriber-only. The
-one exception is `desk-public.js`, a whitelisted public slice of each issue. A
-nightly copy goes to the private repo `nainaii1/ai-desk-private`.
-
-**When things happen (Malaysia time)**
-
-| What | When |
-|---|---|
-| Collector reads timelines and the bot's inbox | 10:00 and 23:00 MYT |
-| Daily check (Telegram only if material) | 10:30, Sunday to Friday |
-| Who runs the AI work | Antigravity (Gemini), started by the Mac's scheduler; a failed run sends a Telegram line |
-| Pre-open brief: the fund's direction on the page + 3-line note on Telegram | Monday and Wednesday 20:30 |
-| Weekly issue on the page + 3-line note on Telegram | Saturday 13:30 (monthly re-check on the first Saturday) |
-| Price alerts | whenever a name changes zone (checked at 10:00 and 23:00 MYT) |
-| SEC filing alerts | a new share sale, insider trade over the line or late notice (checked at 10:00 and 23:00 MYT) |
-| Pre-open price refresh and notices | Mon–Fri 21:00 |
-| Event read after results or a next check | the daily check after |
-| Private backup | nightly 23:30 |
-
-**Cloud analysis (optional).** A cloud session can run the same analysis
-without the Mac: it reads the private repo, refreshes prices from the sheet,
-and saves a report to the private repo's `claude/desk-reports` branch, never
-to `main` (the nightly backup pushes `main`). `desk/CLOUD_BRIEF.md` holds the
-prompt to paste into a cloud session. The cloud never reads the Telegram
-inbox, so forwarded posts stay with the Mac.
-
-**Forwarding to @ai_infra_desk_bot**: a free post needs only its link. A
-subscriber post or reply needs the link plus the pasted text or a screenshot,
-in one message or two sent within two minutes. The bot replies "Saved" at the
-next collector run.
-
-Setup (done 24 Sep 2026): the bot token lives in `desk/.env` as
-`TELEGRAM_BOT_TOKEN=...` (the whole line from BotFather, digits and colon
-included), and `/start` links the chat.
-
-## What it deliberately does not do
-
-No scoring of how often someone posts, no expert seats, no ledger of the
-analysts' claims (the desk scores only its own ideas and forecasts), no
-long-running bot, and no prices in the guide itself. Prices live only in dated
-issues, where they are context for a decision, not a feed.
+Use a feature branch, validate before merge, distinguish observation dates from publication timestamps, and keep private inputs out of Git. Built with AI-assisted development and human review of source evidence.
