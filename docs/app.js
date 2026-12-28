@@ -2972,6 +2972,8 @@
   function renderPubWeekD() {
     const el = $('#week');
     const m = P.issues[Math.min(pubIdx, P.issues.length - 1)], latest = pubIdx === 0, mk = m.market || {}, st = pubStats();
+    const publicIssueAge = Math.floor((Date.parse(todayMYT) - Date.parse(P.issues[0].date)) / 86400000);
+    const publicIsStale = Number.isFinite(publicIssueAge) && publicIssueAge > 8;
     VOICES = m.voices || []; STAGE = [];
     const hh = heroHead(m.headline || 'This week on the AI supply chain.');
     const centre = `<div class="wait-card pub"><h2>${st.n ? `${st.ahead} of ${st.n} calls ahead of ${esc(P.bench)}` : 'No calls yet'}</h2>
@@ -2983,6 +2985,7 @@
       <section class="dhero canvasbg" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
           <p class="dateline">Issue of ${fmtDate(m.date)}${m.window ? `, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}` : ''}${latest ? '' : ', a past issue'}</p>
+          <p class="muted small">Latest public issue: ${esc(fmtDate(P.issues[0].date))}. Bundle built: ${esc(fmtMYT(P.built))}. ${publicIsStale ? 'The public research issue is not current; treat it as historical.' : 'Build time and research issue date are distinct.'}</p>
           <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           <p class="lede sub">Analysts on X who follow the AI hardware chain, sceptics included, read and argued with every week. Every figure links to its source. Research, not advice.</p>
