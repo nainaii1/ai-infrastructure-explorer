@@ -41,6 +41,7 @@
 All steps are idempotent: running build twice changes nothing.
 """
 import glob
+import reading
 import json
 import re
 import sys
@@ -953,6 +954,8 @@ def bar_audit(hist, issues):
 def tech_metrics(data, hist, s_now, bench=BENCH):
     """Live technical indicators from daily bars: 1D/5D/20D return, ATR(14) %,
     RSI(14), 20D relative strength vs SMH (pts), and % distance vs SMA50/200."""
+    import support
+
     def closes_of(t):
         h = list((hist or {}).get(t) or [])
         q = ((s_now or {}).get("prices") or {}).get(t) or {}
@@ -983,25 +986,11 @@ def tech_metrics(data, hist, s_now, bench=BENCH):
             gains = sum(d for d in diffs if d > 0) / 14.0
             losses = sum(-d for d in diffs if d < 0) / 14.0
             rsi = round(100.0 if losses == 0 else 100.0 - 100.0 / (1.0 + gains / losses), 0)
-        # True Range / ATR(14) from full OHLC bars when available, else close-to-close range
+        # Both feeds use (date, high, low, close[, open]). Closes alone cannot give ATR.
         atr = atr_pct = None
         ohlc = (data or {}).get(t) or []
-        if len(ohlc) >= 15:
-            trs = []
-            for i in range(-14, 0):
-                _, hi, lo, cl = ohlc[i][0], ohlc[i][2], ohlc[i][3] if len(ohlc[i]) > 4 else ohlc[i][2], ohlc[i][3]
-                prev_c = ohlc[i - 1][3]
-                # support.py bar tuple: (date, high, low, close) or (date, open, high, low, close)
-                if len(ohlc[i]) >= 5:
-                    hi, lo, prev_c = ohlc[i][2], ohlc[i][3], ohlc[i - 1][4]
-                else:
-                    hi, lo, prev_c = ohlc[i][1], ohlc[i][2], ohlc[i - 1][3]
-                trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
-            atr = round(sum(trs) / len(trs), 2)
-            atr_pct = round(100.0 * atr / last, 1) if last else None
-        elif len(vs) >= 15:
-            trs = [abs(vs[i] - vs[i - 1]) for i in range(-14, 0)]
-            atr = round(sum(trs) / len(trs), 2)
+        if len(ohlc) >= 15 and ohlc[-1][3]:
+            atr = round(support.swing(ohlc, 14) * ohlc[-1][3], 2)
             atr_pct = round(100.0 * atr / last, 1) if last else None
         sma50 = sum(vs[-50:]) / 50.0 if len(vs) >= 50 else None
         sma200 = sum(vs[-200:]) / 200.0 if len(vs) >= 200 else None
@@ -1022,14 +1011,6 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
                      for t, r in (integ.get("rows") or {}).items()
                      if r.get("status") == "open" and r.get("level") == "suspect"]
     b_flags = bar_audit(hist, issues) if hist else []
-    fails = state.get("failures") or {}
-    health = state.get("health") or {}
-    handles = [a["handle"] for a in roster]
-    failed_now = [h for h in handles if (fails.get(h) or 0) > 0]
-    ok_now = len(handles) - len(failed_now)
-    x_status = "ok" if not failed_now else ("warn" if len(failed_now) <= 3 else "err")
-    latest_pass = (state.get("passHistory") or [{}])[-1]
-
     tw_entries = [e for e in (tape_store.get("entries") or []) if str(e.get("series", "")).startswith("tw.rev.")]
     tw_periods = sorted({e.get("period") for e in tw_entries if e.get("period")})
     tw_latest = tw_periods[-1] if tw_periods else None
@@ -1062,10 +1043,7 @@ def trust_for_page(state, s_now, tape_store, radar_store, roster, issues, hist=N
         "prices": {"status": px_status, "asOf": (s_now or {}).get("asOf"), "count": px_count,
                    "suspects": open_suspects, "barFlags": b_flags, "tampered": tampered,
                    "hashedIssues": (record or {}).get("hashedCount", 0)},
-        "x": {"status": x_status, "lastRun": latest_pass.get("at", state.get("lastRun")), "ok": ok_now, "total": len(handles),
-              "failed": failed_now, "lastAdded": latest_pass.get("added", state.get("lastAdded")),
-              "handles": {h: health.get(h) or {"fails": fails.get(h, 0)} for h in handles},
-              "passes": (state.get("passHistory") or [])[-8:]},
+        "x": reading.feed_health(state, roster),
         "tape": {"status": tw_status, "lastRun": tape_store.get("lastRun"), "period": tw_latest,
                  "in": tw_in, "total": tw_total, "recentProblems": len(tw_recent_probs),
                  "koreaLast": {"period": kr_last.get("period"), "date": kr_last.get("date"), "yoy": kr_last.get("yoy")} if kr_last else None},
@@ -1261,6 +1239,8 @@ def main():
               if x.get("changed") else x for x in issues]
     issue_hist = [{k: x.get(k) for k in ("date", "kind", "headline", "changed", "fund", "ideas", "opportunities", "chain", "calendar")
                    if k in x} for x in issues]
+    for issue in issue_hist:
+        issue["snapshot"] = reading.issue_quotes(issue)
     desk = {"quotes": quotes, "built": now_iso(), "pricesAsOf": s_now.get("asOf"), "collectorLastRun": state.get("lastRun"),
             "analysts": roster, "memos": memos, "events": events, "calls": mark(calls, s_now), "bench": BENCH,
             "changes": issue_changes(issues[-1], record, events) if led and led[0].get("issue") else
@@ -1280,9 +1260,13 @@ def main():
             "hunter": load_json(STORE / "hunter.json", None),
             "quadrant": quadrant_for_page(sc_raw, issues, s_now, tech=tech),
             "record": record, "moves": weekly_moves(), "scan": scan_for_page()}
-    (SITE / "desk.js").write_text(
-        "// Generated by desk/build.py from desk/memos and desk/store. Do not edit by hand.\n"
-        "window.DESK = " + json.dumps(desk, indent=1, ensure_ascii=False) + ";\n", encoding="utf-8")
+    try:
+        desk["reading"] = reading.read_page().get("reading", {})
+        reading.update(desk, state)
+    except Exception as exc:
+        print("WARNING: reading summary unavailable:", exc)
+        desk.pop("reading", None)
+    reading.write_page(desk)
 
     import public
     dropped = public.write_public(memos, desk["calls"], track, BENCH, s_now.get("asOf"))

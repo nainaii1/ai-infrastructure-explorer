@@ -507,7 +507,7 @@ def main():
 
     collected, problems = [], []
     health = state.setdefault("health", {})
-    ok_handles, failed_handles = [], []
+    ok_handles, failed_handles, partial = [], [], []
     for a in roster:
         h = a["handle"]
         got = []
@@ -523,6 +523,8 @@ def main():
         except Exception as e:
             fails[h] = fails.get(h, 0) + 1
             failed_handles.append(h)
+            if got or re.match(r"page ([2-9]|\d{2,}):", str(e)):
+                partial.append(h)
             collected.extend(got)
             health[h] = {"lastOk": prev_ok, "lastErr": str(e)[:120], "fails": fails[h], "lastNew": len(got)}
             if got:
@@ -567,9 +569,11 @@ def main():
         state["lastAdded"] = len(added)
     hist = state.setdefault("passHistory", [])
     hist.append({"at": now_iso(), "ok": len(ok_handles), "total": len(roster),
-                 "added": len(added), "failed": failed_handles})
+                 "added": len(added), "failed": failed_handles, "partial": partial})
     state["passHistory"] = hist[-20:]
     save_json(STATE_FILE, state)
+    import reading
+    reading.refresh(state)
     print("saved {} new post(s)".format(len(added)))
     if args.x_only:
         return int(bool(failed_handles))
