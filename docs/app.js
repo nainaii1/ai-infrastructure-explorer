@@ -1156,7 +1156,7 @@
     if (replay) {
       el.innerHTML = `<header class="pg-head"><p class="kicker">Workings · ${fmtDate(replay.date)}</p>
         <h1>Evidence behind this issue</h1><p class="dek">Published arguments, sources and price history through this date.
-        <a href="#week/issue/${replay.date}">Full issue</a> · <a href="#week/weekly/${K.issueHistory.filter(x => x.date <= replay.date && ['weekly','monthly'].includes(x.kind)).at(-1)?.date || ''}">Weekly review</a> · <a href="#workings">Latest research &amp; tests</a></p></header>
+        <a href="#week/issue/${replay.date}">Full issue</a> · <a href="#week/weekly/${K.issueHistory.filter(x => x.date <= replay.date && x.kind === 'weekly').at(-1)?.date || ''}">Weekly review</a> · <a href="#workings">Latest research &amp; tests</a></p></header>
         <section class="dsec"><h2>Supply chain</h2>${(replay.chain || []).map(c => `<p><b>${esc(layerName(c.layer))}</b> ${esc(c.line)} ${srcLink(c.source)}</p>`).join('')}</section>
         <section class="dsec"><h2>Published ideas</h2>${(replay.ideas || []).map(i => ideaCard(i,replay.date)).join('')}</section>`;
       wireLensTabs(el);
@@ -2843,7 +2843,7 @@
     <path d="M32 39h20v8H32Z" fill="var(--lilac)"/>
    </g><path d="m60 42 22-21 6 6-22 21-10 4Z" fill="var(--die)"/><path d="m60 42 6 6-10 4Zm19-18 6 6" fill="var(--sheet)"/>
   </svg>
-  <span><strong>Weekly review</strong><small>Compare Saturdays</small></span><i></i><i></i><i></i><i></i>
+  <span><strong>Weekly review</strong><small>Compare weeks</small></span><i></i><i></i><i></i><i></i>
  </button>
  <button type="button" class="as-node" data-view="ideas">
   <svg class="as-sketch" viewBox="0 0 98 66" aria-hidden="true" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
@@ -2917,8 +2917,9 @@
     const clock = stamp => fmtMYT(stamp).split(', ')[1] || '';
     const history = K.issueHistory?.length ? K.issueHistory : [K.issue];
     const latest = K.issue, ideas = latest.ideas || [], fund = latest.fund;
-    const weeks = history.filter(x => ['weekly', 'monthly'].includes(x.kind));
-    const saturday = weeks.at(-1);
+    const weeks = history.filter(x => x.kind === 'weekly');
+    const latestWeek = weeks.at(-1);
+    const monthly = history.filter(x => x.kind === 'monthly');
     const kind = x => ({brief:'Pre-open brief', update:'Update', monthly:'Monthly review', weekly:'Weekly review'}[x.kind] || 'Issue');
     const issueLink = x => 'week/issue/' + x.date;
     const ideaLink = t => 'week/ideas/' + encodeURIComponent(t);
@@ -2970,6 +2971,20 @@
       ].filter(Boolean).join('. ') || 'Research list unchanged'};
     };
 
+    function nextReview() {
+      const slot = r.reviewSlot;
+      if (!slot) return null;
+      const now = new Date(Date.now() + MYT);
+      const date = new Date(now);
+      date.setUTCDate(date.getUTCDate() + (slot.weekday - date.getUTCDay() + 7) % 7);
+      date.setUTCHours(slot.hour, slot.minute, 0, 0);
+      if (date <= now) date.setUTCDate(date.getUTCDate() + 7);
+      const iso = date.toISOString();
+      const day = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][slot.weekday];
+      return {date:iso.slice(0,10), label:`${day} ${fmtDate(iso.slice(0,10))} · ${iso.slice(11,16)} MYT`};
+    }
+    const scheduled = nextReview();
+
     function firstPage() {
       const dailyActive = page === 'morning' && !!morning;
       const a = priceAlert, i = ideas.find(x => x.ticker === a?.ticker);
@@ -3009,11 +3024,11 @@
           summary(changed?.plain || lead?.what || latest.headline)) + actions(link(changed ? ideaLink(changed.ticker) : lead ? 'week/research' : issueLink(latest), changed ? 'Review the call' : lead ? 'Read the research' : 'Read issue', true)),
           meta(kind(latest),fmtDate(latest.date)) + `<p class="as-copy">${summary(latest.headline)}</p>` + link(issueLink(latest),'Read the full issue'));
       }
-      const diff = saturday && weeklyDiff(saturday);
+      const diff = latestWeek && weeklyDiff(latestWeek);
       return timeline + hero + pair(
         story('Daily analysts' + (daily ? ' · ' + dShort(dailyDay) + ' · ' + dailyTime : ''), source?.robotics ? 'What can we verify about the robots?' : 'What needs checking?',
           daily ? `${source ? '@' + esc(source.author) + ' · ' : ''}${coverage(daily)}` : 'No collection pass recorded.', 'week/analysts','Read the daily check'),
-        diff ? story('Weekly review · ' + dShort(saturday.date), diff.headline, diff.calls + '. ' + diff.allocation + '.', 'week/weekly','Compare Saturdays') : '') +
+        diff ? story('Weekly review · ' + dShort(latestWeek.date), diff.headline, diff.calls + '. ' + diff.allocation + '.' + (scheduled ? `<br><span class="as-sm">Next review starts ${scheduled.label}</span>` : ''), 'week/weekly','Compare weeks') : '') +
         `<div class="as-section">${row(`<span class="as-sm">${a && !dailyActive ? status(a) : 'Latest issue · ' + fmtDate(latest.date)}</span>`,link('week/ideas', 'All ' + ideas.length + ' ideas'))}
         ${actions(link('week/issue', 'Full issue & calendar'),link('week/alerts','Alert history'),link('workings','Workings · evidence & tests'))}</div>`;
     }
@@ -3047,10 +3062,14 @@
 
 
     function weeklyPage() {
-      const x = weeks.find(w => w.date === key) || saturday;
+      const x = weeks.find(w => w.date === key) || latestWeek;
       if (!x) return heading('Weekly review', 'No weekly issue has been published yet.');
       const diff = weeklyDiff(x), next = weeks[weeks.indexOf(x) + 1];
-      const later = history.filter(h => h.date > x.date && (!next || h.date < next.date));
+      const later = history.filter(h => ['brief','update'].includes(h.kind) && h.date > x.date && (!next || h.date < next.date));
+      const archive = monthly.filter(m => m.date > x.date && (!next || m.date < next.date));
+      const span = diff.prev && dayDiff(diff.prev.date, x.date);
+      const comparison = diff.prev ? 'Compared with ' + fmtDate(diff.prev.date) + (span === 7 ? '' : ' · ' + span + ' days') : 'First issue';
+      const upcoming = !next && scheduled ? `<p class="as-sm">Next weekly review starts <b>${scheduled.label}</b></p>` : '';
       const lead = diff.added[0];
       const published = x.fund?.weights || [];
       const exposure = side => published.filter(w => (w.side || 'long') === side).reduce((sum,w) => sum+w.weight,0);
@@ -3058,14 +3077,15 @@
       const intro = !diff.prev ? `${x.ideas.length} published ideas. ${diff.added.length} more names to research.` :
         lead && diff.headline.includes('research list') ? summary(lead.what) : summary(x.changed?.[0] || x.headline);
       const changes = [['Research',diff.research], ['Verdicts',diff.calls],['Limits',diff.lines.join(' · ') || (diff.prev ? 'No revisions' : 'Starting levels')],['Model',diff.allocation]];
-      return meta('Weekly review · ' + fmtDate(x.date), diff.prev ? 'Compared with ' + fmtDate(diff.prev.date) : 'First issue') +
-        choice('Compare weekly issues',weeks.map(w => ['week/weekly/' + w.date, fmtDate(w.date)]), 'week/weekly/'+x.date) +
+      return meta('Weekly review · ' + fmtDate(x.date), comparison) +
+        `<div class="as-row as-review-dates">${choice('Compare weekly issues',weeks.map(w => ['week/weekly/' + w.date, fmtDate(w.date)]), 'week/weekly/'+x.date)}${upcoming}</div>` +
         split(heading(diff.headline, intro) +
           actions(link(issueLink(x),'Read the ' + dShort(x.date) + ' issue',true),link('workings/'+x.date,'Evidence from that issue')),
-          row('<b>Week on week</b>', '<span class="as-source">As published</span>') + fields(changes) + mix) +
+          row(span && span !== 7 ? '<b>Since the last review</b>' : '<b>Week on week</b>', '<span class="as-source">As published</span>') + fields(changes) + mix) +
         `<div class="as-section"><h3>Next check</h3><p class="as-copy">${lead?.check ? label(lead) + ' · ' + esc(lead.check) : esc(x.calendar?.[0]?.event || x.ideas?.[0]?.nextCheck?.what || 'See the issue calendar.')}</p>
         ${lead ? fold('Why is ' + label(lead) + ' under review?',esc(lead.what),(lead.sources || []).map(u => srcLink(u,host(u))).join(' · ')) : ''}
         ${actions(next ? link('week/weekly/'+next.date,'Next weekly review') : link('week/ideas','Current trade ideas'),link('record','Latest track record'))}</div>` +
+        (archive.length ? `<div class="as-section"><h3>Monthly deep review</h3>${archive.map(m => link(issueLink(m),fmtDate(m.date))).join('')}</div>` : '') +
         (later.length ? `<div class="as-section"><h3>Later briefs & updates</h3>${later.map(h => `<div class="as-sub">${link(issueLink(h),kind(h)+' · '+fmtDate(h.date))}<p class="as-sm">${summary(h.headline)}</p></div>`).join('')}</div>` : '');
     }
 
@@ -3217,7 +3237,7 @@
       <p class="muted bl-foot">${isHist ? `Issue quotes · ${x.snapshot ? fmtMYT(x.snapshot.at) : 'snapshot unavailable'}.` : fresherPx ? `Live sheet prices (${fmtDate(pxDate)}) are fresher than ${fmtDate(x.date)} brief prose.` : `Last price from the Google Sheet.`} Research support, not advice.</p></div>`;
     const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : x.kind === 'brief' ? 'Pre-open brief' : 'Issue';
     el.innerHTML = `<div id="desk-reader"><div class="as-archive"><a class="as-link" href="#week">← First page</a>
-      <a class="as-link" href="#week/weekly/${(hist.slice(0,curIdx+1).filter(h=>['weekly','monthly'].includes(h.kind)).at(-1) || x).date}">Weekly review</a>
+      <a class="as-link" href="#week/weekly/${(hist.slice(0,curIdx+1).filter(h=>h.kind === 'weekly').at(-1) || x).date}">Weekly review</a>
       <a class="as-link" href="#workings/${x.date}">Evidence for this issue</a>
       ${isHist ? '<a class="as-link" href="#week/issue">Latest issue with current quotes</a>' : ''}<a class="as-link" href="#week/ideas">Current ideas</a></div></div>
       ${isHist ? '' : trustBar()}<article class="dweek iweek">
@@ -3481,7 +3501,7 @@
     const guide = GUIDE_VIEWS.includes(v);
     if (HAS_DESK && K.issue) {
       const [,section,date] = location.hash.split('/');
-      const context = v === 'week' && (section === 'weekly' ? date || K.weekly?.date : section === 'issue' && date);
+      const context = v === 'week' && (section === 'weekly' ? date || K.issueHistory?.filter(x => x.kind === 'weekly').at(-1)?.date : section === 'issue' && date);
       $('.tabs a[data-view="workings"]').href = context && K.issueHistory?.some(x => x.date === context) ? '#workings/' + context : '#workings';
     }
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.view === v || (guide && a.dataset.view === 'map')));

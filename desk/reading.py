@@ -1,5 +1,6 @@
 """Private, offline reading page. Never write the public projection or change a call."""
 import json
+import plistlib
 import re
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,17 @@ from common import POSTS_DIR, PRICES_DIR, SITE, STATE_FILE, STORE, load_json, wa
 
 PAGE = SITE / "desk.js"
 MYT = timezone(timedelta(hours=8))
+
+
+def review_schedule():
+    """Only the regular slot belongs on the private reader, never the job's arguments."""
+    path = Path.home() / "Library" / "LaunchAgents" / "com.aie.desk-agent-weekly-update.plist"
+    try:
+        intervals = plistlib.loads(path.read_bytes())["StartCalendarInterval"]
+        slot = intervals[0] if isinstance(intervals, list) else intervals
+        return {"weekday": slot["Weekday"] % 7, "hour": slot["Hour"], "minute": slot["Minute"]}
+    except (OSError, ValueError, KeyError, TypeError, IndexError, plistlib.InvalidFileException):
+        return None
 
 
 def local(iso):
@@ -146,6 +158,7 @@ def write_page(desk):
 
 def update(desk, state, check=None):
     panel = desk.setdefault("reading", {})
+    panel["reviewSlot"] = review_schedule()
     desk["alerts"] = load_json(STORE / "alerts.json", [])[-20:][::-1]
     estimate = panel.get("estimate")
     if estimate and not any(a["ticker"] == estimate["ticker"] and a["at"] == estimate["at"] for a in desk["alerts"]):

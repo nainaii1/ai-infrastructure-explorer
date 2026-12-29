@@ -2964,6 +2964,8 @@ details.wk-idea { padding: 0; margin-bottom: 12px; scroll-margin-top: 96px; }
 #desk-reader .as-node {min-width:0}
 #desk-reader .as-node i {pointer-events:none}
 #desk-reader .as-row {flex-wrap:wrap}
+#desk-reader .as-review-dates {margin-bottom:18px;row-gap:10px}
+#desk-reader .as-review-dates .as-choice {margin:0}
 #desk-reader .as-node[aria-current=step] {box-shadow:none}
 #desk-reader .as-node strong {color:var(--ink)}
 #desk-reader .as-archive {padding:12px var(--gutter);display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px}
