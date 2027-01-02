@@ -17,7 +17,7 @@
   function fmtDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
     if (!m) return iso; // period strings like "Q2 2026" pass through
-    return `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
+    return `${m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
   }
   function fmtMonth(iso) { return `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`; }
   function host(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
@@ -57,7 +57,8 @@
     if (lensData) return lensData;
     const act = {}, mood = {}, news = {};
     if (window.DESK && DESK.memos && DESK.memos.length) {
-      DESK.memos[0].accumulate.forEach(a => { act[a.ticker] = a.action; });
+      if (DESK.issue) DESK.issue.ideas.forEach(i => { act[i.ticker] = i.verdict; });
+      else DESK.memos[0].accumulate.forEach(a => { act[a.ticker] = a.action; });
       const cut = daysAgo(45);
       (DESK.track || []).forEach(a => a.rows.forEach(r => {
         if (r.ended || r.lastSeen < cut) return;
@@ -69,7 +70,7 @@
     devs.forEach(d => { if (d.date >= cut90 && d.date <= today) d.companies.forEach(t => { news[t] = (news[t] || 0) + 1; }); });
     return (lensData = { act, mood, news });
   }
-  const ACT_SHORT = { accumulate: 'call', track: 'watchlist', watch: 'watch', trim: 'trim', avoid: 'avoid' };
+  const ACT_SHORT = { buy:'Buy', hold:'Hold', short:'Short', exit:'Exit', accumulate: 'call', track: 'watchlist', watch: 'watch', trim: 'trim', avoid: 'avoid' };
   function lensDeco(t) {
     const L = lensIndex();
     if (lens === 'desk' && L.act[t]) return { cls: 'lz-' + L.act[t], badge: ACT_SHORT[L.act[t]] };
@@ -84,6 +85,10 @@
   function layerStat(l) {
     const L = lensIndex(), ts = D.companies.filter(c => c.layer === l.id).map(c => c.ticker);
     if (lens === 'desk') {
+      if (K?.issue) {
+        const calls = ts.filter(t => L.act[t]);
+        return {v:calls.length, text:calls.length ? calls.map(t => t + ' · ' + ACT_SHORT[L.act[t]]).join(', ') : 'No published call'};
+      }
       const n = { accumulate: 0, track: 0, watch: 0 }; ts.forEach(t => { if (n[L.act[t]] != null) n[L.act[t]]++; });
       const parts = [n.accumulate && `${n.accumulate} call${n.accumulate > 1 ? 's' : ''}`, n.track && `${n.track} on the watchlist`, n.watch && `${n.watch} watch`].filter(Boolean);
       return { v: n.accumulate + n.track, text: parts.join(' · ') || 'nothing on the desk' };
@@ -372,6 +377,7 @@
     const livePulse = lt ? `<div class="mp-pulse t-${esc(lt.temp || 'unknown')}"><div class="mp-ptop"><span class="i-temp"><i></i>${esc(TEMP_WORD[lt.temp] || 'No read')}</span>${sl && sl.g3 != null ? `<span class="mono">3m avg ${pct(sl.g3)} · accel ${pct(sl.change)}</span>` : ''}</div>${lt.line ? `<p>${esc(lt.line)} ${lt.source ? srcLink(lt.source) : ''}</p>` : ''}</div>` : '';
     return `<div class="mp-head"><span class="mp-k">${pad2(i + 1)} of ${D.layers.length}</span><span class="stage-pill st-${esc(l.stage)}">${STAGE_LINE[l.stage][0]}</span><button class="mp-x" type="button" data-mmclose aria-label="Close the panel">×</button></div>
       <h2>${esc(l.name)}</h2>
+      ${l.id === 'robotics' && HAS_DESK && K.issue ? '<p class="mp-sum"><a href="#week/robotics">Compare supplier sales and share prices →</a></p>' : ''}
       ${livePulse}
       <p class="mp-sum">${esc(l.summary)}</p>
       <div class="mp-c"><h3><i class="gc-dot short"></i>What is short now</h3><p>${esc(l.constraint)}</p></div>
@@ -502,7 +508,7 @@
   function fmtMYT(iso) {
     if (!iso) return '';
     const d = new Date(Date.parse(iso) + MYT), p = n => String(n).padStart(2, '0');
-    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} MYT`;
+    return `${p(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} MYT`;
   }
   function dayDiff(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
   function nameOf(t) {
@@ -513,7 +519,16 @@
   }
   function shortT(t) { return t.replace(/\.(KS|HK)$/, ''); }
   // Closes for a ticker, with the latest sheet quote appended when it is newer than the last bar.
-  function closes(t, days) {
+  function publishedQuote(t, date) {
+    return K.issueHistory?.find(i => i.date === date)?.snapshot?.prices?.[t];
+  }
+  function closes(t, days, asOf) {
+    if (asOf) {
+      const price = publishedQuote(t, asOf);
+      const past = (HIST[t] || []).filter(([day]) => day < asOf);
+      if (price != null) past.push([asOf, price]);
+      return past.slice(-(days || 9999));
+    }
     const h = (HIST[t] || []).slice(-(days || 9999));
     const q = K && (K.quotes || {})[t], qd = K && K.pricesAsOf && K.pricesAsOf.slice(0, 10);
     if (h.length && q && q.price != null && qd > h[h.length - 1][0]) h.push([qd, q.price]);
@@ -624,14 +639,14 @@
   // With `labels` the chart sits in a fitBox with a 1M / 3M / 6M / All switch and price tags in a right gutter.
   function zoneChart(t, lv, o) {
     if (!o.labels) return zoneSvg(t, lv, o);
-    if (!lv || closes(t, o.days || 130).length < 5) return '';
+    if (!lv || closes(t, o.days || 130, o.asOf).length < 5) return '';
     const base = Object.assign({}, o);
     const draw = (w, oo) => zoneSvg(t, lv, Object.assign({}, oo, { w, h: Math.round(Math.max(base.h * .9, Math.min(base.h * 1.3, base.h * w / base.w))) }));
     return fitBox('zchart', draw, base, rangeCtl(o.days || 130));
   }
   const ZTAG = { add: 'Add', buy: 'Buy', stop: 'Stop', trim: 'Trim', break: 'Break', revisit: 'Revisit' };
   function zoneSvg(t, lv, o) {
-    const bars = closes(t, o.days || 130);
+    const bars = closes(t, o.days || 130, o.asOf);
     if (bars.length < 5 || !lv) return '';
     const big = !!o.labels, watch = lv.action === 'watch' || lv.stopAbove == null;
     const ts = bars.map(b => Date.parse(b[0])), vs = bars.map(b => b[1]);
@@ -1137,6 +1152,17 @@
   function renderDesk() {
     const el = $('#memo');
     if (!K || !K.memos || !K.memos.length) { el.innerHTML = '<p class="empty">No desk memo yet. The collector is gathering posts; the first issue appears after the weekly run.</p>'; return; }
+    const replay = (K.issueHistory || []).find(x => x.date === location.hash.split('/')[1]);
+    if (replay) {
+      el.innerHTML = `<header class="pg-head"><p class="kicker">Workings · ${fmtDate(replay.date)}</p>
+        <h1>Evidence behind this issue</h1><p class="dek">Published arguments, sources and price history through this date.
+        <a href="#week/issue/${replay.date}">Full issue</a> · <a href="#week/weekly/${K.issueHistory.filter(x => x.date <= replay.date && x.kind === 'weekly').at(-1)?.date || ''}">Weekly review</a> · <a href="#workings">Latest research &amp; tests</a></p></header>
+        <section class="dsec"><h2>Supply chain</h2>${(replay.chain || []).map(c => `<p><b>${esc(layerName(c.layer))}</b> ${esc(c.line)} ${srcLink(c.source)}</p>`).join('')}</section>
+        <section class="dsec"><h2>Published ideas</h2>${(replay.ideas || []).map(i => ideaCard(i,replay.date)).join('')}</section>`;
+      wireLensTabs(el);
+      arrive(el);
+      return;
+    }
     const keep = [...el.querySelectorAll('details[open][id], .fold.open[id]')].map(n => n.id);
     const x = K.issue, cc = commandCentre();
     const labs = `${levelLab()}${cc ? cc.trades + cc.fund : ''}`;
@@ -1155,7 +1181,7 @@
       const kind = x.kind === 'monthly' ? 'monthly issue' : x.kind === 'update' ? 'update' : 'issue';
       el.innerHTML = `<header class="pg-head"><p class="kicker">Workings · the full ${kind} of ${fmtDate(x.date)}</p>
           <h1 class="headline">${esc(x.headline)}</h1>
-          <p class="dek">Everything behind This week: each idea's working in full, with its forecasts, sources and the blind second opinion; the opportunities, the chain and the dates; the watchlist rows; the labs. The old memos sit at the bottom, marked as superseded.</p></header>
+          <p class="dek">The evidence behind each call. Check the sources, opposing views and forecasts here. The labs show how the rules performed in past tests. <a href="#week/weekly">Compare weekly reviews →</a></p></header>
         <nav class="dnav" aria-label="Workings sections">${[['w-changed', 'What changed'], since.length && ['w-since', 'Since the issue'], ['w-ideas', 'The ideas'], ['w-opps', 'Opportunities'], ['w-chain', 'The chain'], ['w-cal', 'Dates'], track.length && ['w-track', 'Watchlist rows'], labBand && ['w-labs', 'The labs'], ['w-old', 'Old memos']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
         <section class="dsec" id="w-changed"><h2>What changed</h2><ol class="wk-ch">${(x.changed || []).map(c => `<li>${lead(c)}</li>`).join('')}</ol>
           ${moved.length ? `<ul class="chg">${moved.map(c => `<li class="k-${esc(c.kind)}">${esc(c.text)}</li>`).join('')}</ul>` : ''}
@@ -1488,7 +1514,7 @@
       <div class="nc-px"><b>${price == null ? 'no price' : num(price) + ' ' + esc(cur)}</b><small>${esc(cap)} ${num(x.buyUpTo)}</small>${x.exitBelow != null ? `<small>exit below ${num(x.exitBelow)}</small>` : ''}</div>
       ${lv && lv.buyBelow != null ? `<div class="nc-chart">${zoneChart(x.ticker, lv, { w: 280, h: 46, days: 66, tight: true })}</div>` : ''}
       <div class="nc-where">${where}${x.confidence ? ` ${esc(x.confidence[0].toUpperCase() + x.confidence.slice(1))} confidence.` : ''}</div>
-      ${nc.date ? `<div class="nc-next"><b>${nd <= 0 ? 'today' : nd + 'd'}</b> ${esc(nc.what || '')}${nc.threshold ? `<small class="nc-th">${esc(nc.threshold)}</small>` : ''}</div>` : ''}
+      ${nc.date ? `<div class="nc-next"><b>${nd < 0 ? 'past due' : nd === 0 ? 'today' : nd + 'd'}</b> ${esc(nc.what || '')}${nc.threshold ? `<small class="nc-th">${esc(nc.threshold)}</small>` : ''}</div>` : ''}
       ${cr ? `<div class="nc-note">${esc(CROWD_WORD[cr.read] || cr.read)}: ${cr.accounts14} of the roster's accounts, ${cr.mentions14} mentions in 14 days</div>` : ''}
       ${filLine(x.ticker)}
     </a>`;
@@ -1592,6 +1618,7 @@
     const hunterSec = hunterSignalsSection();
     el.innerHTML = `${trustBar()}<header class="pg-head"><p class="kicker">Live terminal · prices ${esc(fmtMYT(K.pricesAsOf))}</p>
         <h1>Signals</h1>
+        ${K.issue ? '<p><a href="#week/analysts">Daily analyst updates →</a> · <a href="#week/alerts">Price alerts &amp; Telegram →</a></p>' : ''}
         <p class="dek">Feed health, the market tide, Trade Hunter microstructure &amp; GitHub velocity, what needs a look, active Long/Short ideas, Quiet vs. Loud radar, Hype Radar, official factory tape, and discovery scan.</p></header>
       <nav class="dnav" aria-label="Signals sections">${[['sg-today', 'Needs a look'], hunterSec && ['sg-hunter', 'Trade Hunter'], ['sg-list', 'The list'], ['sg-radar', 'Radar & Hype'], TP && ['cc-tape', 'The tape'], SC && ['sg-scan', 'The scan']].filter(Boolean).map(([id, l]) => `<button data-jump="${id}">${l}</button>`).join('')}</nav>
       <div class="cc" id="d-command">${B.plan ? bar : ''}${todaySec}${hunterSec}${list}${radar}${tapeSection()}${scanSection(ideas, planOf)}</div>`;
@@ -2116,7 +2143,7 @@
   // ---------- the private issue ----------
   // ---------- the weekly issue & NY hedge fund terminal (format v3, upgraded 17 Dec 2026) ----------
   let issueView = true;
-  let tmIdx = -1;              // Time Machine index into K.issueHistory (-1 = latest)
+
   let quadFilter = 'all';      // all | us | ideas | hunt | short
   let quadSel = null;          // currently selected ticker in Quiet vs. Loud Quadrant
   const VERB = { buy: 'Buy', hold: 'Hold', short: 'Short', avoid: 'Avoid', exit: 'Exit' };
@@ -2424,8 +2451,7 @@
         if (gi) {
           e.preventDefault();
           const tkr = gi.dataset.gotoIdea;
-          location.hash = 'week';
-          setTimeout(() => { const el = document.getElementById('i-' + tkr); if (el) el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }, 80);
+          location.hash = 'week/ideas/' + encodeURIComponent(tkr);
           return;
         }
         const pt = e.target.closest('[data-qt]');
@@ -2486,8 +2512,8 @@
 
   // ---------- Station 3: Interactive 3-Lens Idea Cards (with live Tech KPIs, Guide link & <7d Catalyst Playbook) ----------
   function ideaCard(x, asOfDate) {
-    const q = (K.quotes || {})[x.ticker] || {}, cur = x.currency || q.currency || '', nc = x.nextCheck || {};
-    const livePx = asOfDate ? closeOn(x.ticker, asOfDate) : q.price;
+    const q = asOfDate ? {} : (K.quotes || {})[x.ticker] || {}, cur = x.currency || q.currency || '', nc = x.nextCheck || {};
+    const livePx = asOfDate ? publishedQuote(x.ticker, asOfDate) : q.price;
     const tm = !asOfDate && K && K.tech ? K.tech[x.ticker] : null;
     const isShort = x.verdict === 'short';
     const refLvl = isShort ? (x.shortAbove != null ? x.shortAbove : x.buyUpTo) : x.buyUpTo;
@@ -2495,16 +2521,16 @@
     const stopLvl = isShort ? x.exitAbove : x.exitBelow;
     const stopLbl = isShort ? 'Stop above' : 'Exit below';
     const fc = (x.forecasts || []).map(f => `<li>${esc(f.q)} <span class="muted">${Math.round(f.p * 100)}% (base ${Math.round(f.base * 100)}%), by ${dShort(f.by)}</span></li>`).join('');
-    const ta = K && K.ta && K.ta.names ? K.ta.names[x.ticker] : null;
-    const lv = LV[x.ticker] || (refLvl != null ? { currency: cur, buyBelow: refLvl, breakBelow: stopLvl } : null);
-    const techChart = lv ? zoneChart(x.ticker, lv, { w: 520, h: 120, days: 90, labels: true, focus: true, capTag: refLbl }) : '';
+    const ta = !asOfDate && K.ta?.names?.[x.ticker];
+    const lv = (!asOfDate && LV[x.ticker]) || (refLvl != null ? { currency: cur, buyBelow: refLvl, breakBelow: stopLvl } : null);
+    const techChart = lv ? zoneChart(x.ticker, lv, { w: 520, h: 120, days: 90, labels: true, focus: true, capTag: refLbl, asOf: asOfDate }) : '';
     const techObj = typeof x.technical === 'object' && x.technical ? x.technical : (x.technical ? { summary: x.technical } : null);
     const narObj = typeof x.narrative === 'object' && x.narrative ? x.narrative : (x.narrative ? { story: x.narrative } : null);
     const nd = nc.date ? dayDiff(todayMYT, nc.date) : null;
     const hotCat = !asOfDate && nd != null && nd >= 0 && nd <= 7;
     const playbook = (narObj && narObj.playbook && narObj.playbook.length)
       ? narObj.playbook.map(pb => `<li><b>If:</b> ${esc(pb.if)} → <b>Then:</b> ${esc(pb.then)}</li>`).join('')
-      : `${nc.threshold ? `<li><b>Catalyst threshold (${nc.date ? dShort(nc.date) : 'TBA'}):</b> ${esc(nc.threshold)}</li>` : ''}<li><b>Invalidation / stop rule:</b> ${esc(x.exitIf)}</li>${tm && tm.atr14Pct != null ? `<li><b>Realized volatility context:</b> 14d ATR is <b>${ccyPx(tm.atr14, cur)}/day (±${tm.atr14Pct}%)</b> — size option strikes or perp stops outside normal 1-day noise.</li>` : ''}`;
+      : `${nc.threshold ? `<li><b>Catalyst threshold (${nc.date ? dShort(nc.date) : 'TBA'}):</b> ${esc(nc.threshold)}</li>` : ''}<li><b>Invalidation / stop rule:</b> ${esc(x.exitIf)}</li>${tm && tm.atr14Pct != null ? `<li><b>Realized volatility context:</b> 14d ATR is <b>${ccyPx(tm.atr14, cur)}/day (±${tm.atr14Pct}%)</b>.</li>` : ''}`;
     const taSup = ta && ta.support && ta.support.length ? ta.support.slice(0, 2).map(r => `${r.label} ${ccyPx(r.value, cur)} (${r.n ? `${r.held}/${r.n} held` : 'untested'})`).join(' · ') : '';
     const taRes = ta && ta.resistance && ta.resistance.length ? ta.resistance.slice(0, 1).map(r => `${r.label} ${ccyPx(r.value, cur)}`).join('') : '';
     const techKpis = tm ? `<div class="tech-kpis mono">
@@ -2516,7 +2542,7 @@
     </div>` : '';
     return `<article class="field ${FIELD_OF[x.verdict] || 'f-wait'} i-field" id="i-${esc(x.ticker)}"><div class="artifact">
       <div class="a-head"><div>
-        <div class="a-top"><h3>${esc(x.name)}</h3><span class="tk">${esc(x.ticker)}</span>${byTicker[x.ticker] ? `<a class="a-dos" href="#c/${encodeURIComponent(x.ticker)}">Dossier →</a>` : ''}</div>
+        <div class="a-top"><h3>${esc(x.name)}</h3><span class="tk">${esc(x.ticker)}</span>${!asOfDate && byTicker[x.ticker] ? `<a class="a-dos" href="#c/${encodeURIComponent(x.ticker)}">Dossier →</a>` : ''}</div>
         <p class="i-pills"><span class="pillx ${x.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(x.verdict) ? 'frozen' : ''}"><i></i>${VERB[x.verdict] || esc(x.verdict)}</span>
           <span class="pillx">${x.horizon === 'short' ? `Short term${x.until ? `, until ${dShort(x.until)}` : ''}` : 'Long term'}</span>
           <span class="pillx">${esc(x.confidence)} confidence</span>
@@ -2525,7 +2551,7 @@
           ${x.expression ? `<span class="pillx">${esc(x.expression)}</span>` : ''}</p>
       </div>${objectSVG(x.ticker)}</div>
       <div class="a-why-box">${bulletsHTML(x.plain || x.think || '', 'a-why')}</div>
-      <dl class="i-nums"><div><dt>${asOfDate ? 'Close on date' : 'Live price'}</dt><dd>${esc(ccyPx(livePx, cur))}${tm && tm.chg1d != null ? ` <small class="${tm.chg1d >= 0 ? 'up' : 'dn'}">${sgn(tm.chg1d)}%</small>` : ''}</dd></div>
+      <dl class="i-nums"><div><dt>${asOfDate ? 'Issue quote' : 'Sheet · ' + fmtMYT(K.pricesAsOf)}</dt><dd>${esc(ccyPx(livePx, cur))}${tm && tm.chg1d != null ? ` <small class="${tm.chg1d >= 0 ? 'up' : 'dn'}">${sgn(tm.chg1d)}%</small>` : ''}</dd></div>
         <div><dt>${esc(refLbl)}</dt><dd>${esc(ccyPx(refLvl, cur))}</dd></div>
         <div><dt>${stopLvl != null ? esc(stopLbl) : 'vs line'}</dt><dd>${stopLvl != null ? esc(ccyPx(stopLvl, cur)) : `<small>${esc(vsBuy(livePx, refLvl, x.verdict))}</small>`}</dd></div></dl>
       <div class="i-next${hotCat ? ' hot' : ''}"><b>Next check${nc.date ? `, ${dShort(nc.date)}` : ''}${nd != null && !asOfDate ? ` (${nd <= 0 ? 'today' : nd + 'd'})` : ''}:</b> ${hiNums(nc.what || '')}${nc.threshold ? ` — ${hiNums(nc.threshold)}` : ''} ${srcLink(nc.source)}</div>
@@ -2669,65 +2695,26 @@
   const HT_LBL = { breakout: 'Breakout', extended: 'Extended', trap: 'Trap / Overhang', coiling: 'Coiling', watch: 'Watch' };
   const HT_CLS = { breakout: 'ht-brk', extended: 'ht-ext', trap: 'ht-trap', coiling: 'ht-coil', watch: 'ht-w' };
 
-  function hunterCard(r) {
-    const sf = r.shortFloatPct != null ? `<span class="ht-k${r.shortFloatPct >= 15 ? ' dn' : ''}">SF ${r.shortFloatPct}%</span>` : '';
-    const iv = r.callIV != null ? `<span class="ht-k">IV ${Math.round(r.callIV)}/${Math.round(r.putIV || 0)}%</span>` : '';
-    const nav = r.navPremPct != null ? `<span class="ht-k dn">NAV +${r.navPremPct}%</span>` : '';
-    const dil = r.sec && r.sec.dilution ? `<span class="ht-k dn">${esc(r.sec.dilution.form)} ${dShort(r.sec.dilution.date)}</span>` : '';
-    const stp = r.bucket === 'breakout' ? `<span class="ht-k">Stop ${esc(ccyPx(r.stop12, r.currency))}</span>` : '';
-    return `<article class="ht-card ${HT_CLS[r.bucket] || ''}">
-      <div class="ht-top">
-        <div><b class="ht-sym">${esc(r.symbol)}</b><span class="ht-nm">${esc((r.name || '').slice(0, 26))}</span></div>
-        <span class="ht-pill ${HT_CLS[r.bucket] || ''}">${HT_LBL[r.bucket] || esc(r.bucket)}</span>
-      </div>
-      <div class="ht-kpis mono">
-        <span class="ht-k"><b>${esc(ccyPx(r.close, r.currency))}</b></span>
-        <span class="ht-k ${r.ret20dPct >= 0 ? 'up' : 'dn'}">${r.ret20dPct >= 0 ? '+' : ''}${r.ret20dPct}% 20d</span>
-        <span class="ht-k">${r.vs50dPct >= 0 ? '+' : ''}${r.vs50dPct}% vs 50d</span>
-        <span class="ht-k ${r.volRatio >= 1.8 ? 'up' : ''}">${r.volRatio.toFixed(2)}x vol</span>
-        ${sf}${iv}${nav}${dil}${stp}
-      </div>
-      ${(r.notes || []).length ? `<ul class="sc-ul ht-notes">${r.notes.map(n => `<li>${hiNums(n)}</li>`).join('')}</ul>` : ''}
-    </article>`;
-  }
-
-  function hunterWeekSection() {
-    const H = K && K.hunter;
-    if (!H || !(H.rows || []).length) return '';
-    const rows = H.rows || [];
-    const active = rows.filter(r => r.bucket === 'breakout' || r.bucket === 'extended').slice(0, 4);
-    const traps = rows.filter(r => r.bucket === 'trap').slice(0, 4);
-    const coils = rows.filter(r => r.bucket === 'coiling').slice(0, 4);
-    const g = H.guardrail || {}, bUS = g.breakoutUS || {}, dSh = g.dilutionShort || {};
-    return `<section class="dsec2 ht-sec" id="i-hunter" aria-labelledby="i-ht-h"><div class="dwrap">
-      <div class="sec-h">
-        <h2 id="i-ht-h">Morning trade tickets, <span class="g">yfinance · SEC · GitHub</span></h2>
-        <p>${H.tickerCount || rows.length} global stocks scanned free (${esc(fmtMYT(H.asOf))}). <a href="#signals">Full table &amp; GitHub thermometer →</a></p>
-      </div>
-      ${active.length ? `<div class="sel ht-sel">${HANDLES}<span class="tag blue sel-tag">Breakouts &amp; runners (${active.length})</span>
-        <div class="ht-grid">${active.map(hunterCard).join('')}</div></div>` : ''}
-      <div class="ht-split">
-        ${traps.length ? `<div class="ht-band ht-band-trap"><h3>Dilution &amp; NAV Traps <small>Do not blind-short (66% squeezed)</small></h3><div class="ht-grid-2">${traps.map(hunterCard).join('')}</div></div>` : ''}
-        ${coils.length ? `<div class="ht-band ht-band-coil"><h3>Coiling &amp; Squeeze Watch <small>Wait for ≥1.8x vol breakout</small></h3><div class="ht-grid-2">${coils.map(hunterCard).join('')}</div></div>` : ''}
-      </div>
-      <p class="ht-guard muted small"><b>2025–26 walk-forward guardrail:</b> Volume Breakout Long <b>PASSED</b> (+${bUS.avgRetPct || 14.2}% avg / +${bUS.edgeVsSMHPct || 10.1}% vs SMH, -12% stop, n=${bUS.n || 111}) · Blind SEC Dilution Short <b>FAILED</b> (${dSh.stoppedPct || 66.1}% squeezed out, ${dSh.avgRetPct || -4.2}% avg).</p>
-    </div></section>`;
+  function riskFlags(r) {
+    const dilution = r.sec?.dilution;
+    const filing = dilution ? srcLink(dilution.url, dilution.form + ' · ' + fmtDate(dilution.date)) : '';
+    const nav = r.navPremPct != null ? `NAV ${pct(r.navPremPct)} · ${r.navAsOf ? fmtDate(r.navAsOf) : 'date unavailable'}` : '';
+    return [r.hasTrap && '<b class="dn">Risk flag</b>', nav, filing].filter(Boolean).join(' · ');
   }
 
   function hunterTableRows(rows, flt) {
     const list = rows.filter(r => {
       if (flt === 'all') return true;
       if (flt === 'asia') return r.region !== 'US';
+      if (flt === 'trap') return r.hasTrap || r.bucket === 'trap';
       return r.bucket === flt;
     });
-    if (!list.length) return '<tr><td colspan="8" class="muted">No stocks in this filter today.</td></tr>';
+    if (!list.length) return '<tr><td colspan="9" class="muted">No stocks in this filter today.</td></tr>';
     return list.map(r => {
-      const dil = r.sec && r.sec.dilution ? `<a href="${esc(r.sec.dilution.url)}" target="_blank" rel="noopener">${esc(r.sec.dilution.form)} ${dShort(r.sec.dilution.date)}</a>` : '';
-      const nav = r.navPremPct != null ? `<span class="dn">NAV +${r.navPremPct}%</span>` : '';
       const stp = r.bucket === 'breakout' ? `Stop ${esc(ccyPx(r.stop12, r.currency))}` : '';
-      const tag = [nav, dil, stp].filter(Boolean).join(' · ') || '—';
+      const tag = [riskFlags(r), stp].filter(Boolean).join(' · ') || '—';
       return `<tr>
-        <td><b>${esc(r.symbol)}</b><small>${esc((r.name || '').slice(0, 22))}</small></td>
+        <td><b>${esc(r.symbol)}</b><small>${esc((r.name || '').slice(0, 22))}</small><small>${esc(fmtDate(r.date))}</small></td>
         <td><span class="ht-pill ${HT_CLS[r.bucket] || ''}">${HT_LBL[r.bucket] || esc(r.bucket)}</span></td>
         <td class="r mono">${esc(ccyPx(r.close, r.currency))}</td>
         <td class="r mono ${r.ret20dPct >= 0 ? 'up' : 'dn'}">${r.ret20dPct >= 0 ? '+' : ''}${r.ret20dPct}%</td>
@@ -2749,7 +2736,7 @@
       ['all', `All (${rows.length})`],
       ['breakout', `Breakouts (${c.breakout || 0})`],
       ['extended', `Extended (${c.extended || 0})`],
-      ['trap', `Traps (${c.trap || 0})`],
+      ['trap', `Risk flags (${rows.filter(r => r.hasTrap || r.bucket === 'trap').length})`],
       ['coiling', `Coiling (${c.coiling || 0})`],
       ['asia', `Asia proof (${asiaN})`],
     ];
@@ -2759,7 +2746,8 @@
     </a>`).join('');
     return `<section class="dsec cc-sec" id="sg-hunter" data-hunter>
       <h2>Trade Hunter &amp; Builder Pulse</h2>
-      <p class="muted small">Free live microstructure via yfinance + SEC EDGAR (updated ${esc(fmtMYT(H.asOf))}) — covers US liquid plays plus Japan &amp; Taiwan TPEx tickers Google Sheets cannot price.</p>
+      <p class="muted small">Closing prices from yfinance · SEC filings · scan ${esc(fmtMYT(H.asOf))}. Each row shows its market date.</p>
+      <p class="muted small">Breakout requires a close above the prior 20-session high and a rising 50-day average, volume of at least 1.8× and a price less than 30% above that average. The distance cap is a scanner rule. Risk flags can overlap any result.</p>
       <div class="qd-bar" role="group" aria-label="Filter Trade Hunter">
         ${flts.map(([k, l]) => `<button type="button" data-hf="${k}" aria-pressed="${hunterFilter === k}">${esc(l)}</button>`).join('')}
       </div>
@@ -2806,10 +2794,413 @@
     </div></div>`;
   }
 
-  function renderIssueD(el) {
+
+  // Private reading paths. The issue archive below remains available in full.
+  const readingMap = `<nav class="as-path" aria-label="Reading paths">
+ <svg class="as-lines" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.25">
+  <defs><marker id="asd-tip" markerWidth="9" markerHeight="10" refX="7" refY="5" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L7 5 1 9" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <g marker-end="url(#asd-tip)"><path/><path/><path/><path/></g>
+ </svg>
+ <button type="button" class="as-node" data-view="home">
+  <svg class="as-sketch" viewBox="0 0 116 74" aria-hidden="true" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+   <g transform="matrix(1 .17 -.43 .8 30 3)"><path d="M0 0H76V62H0Z" transform="translate(3 5)" fill="var(--peach)"/><path d="M0 0H76V62H0Z" fill="var(--sheet)"/><path d="M0 0H76V12H0Z" fill="var(--lilac)"/><path d="M5 6h3m3 0h3m3 0h3m39 0h11" stroke-width="2.6"/>
+    <path d="M6 20h35m-35 6h22" stroke-width="3"/><path d="M6 34h34M6 39h28M6 49h64M6 55h49" stroke="var(--dim)"/>
+    <path d="M48 19h21v20H48Z" fill="var(--lilac)"/><path d="m51 32 6-5 4 3 5-7" fill="none" stroke-width="2"/>
+   </g>
+   <path d="M77 38l24 13-11 2 6 12-6 3-6-12-8 8Z" fill="var(--gold)" stroke-width="1.7"/>
+  </svg>
+  <span><strong>First page</strong><small>What changed?</small></span><i></i><i></i><i></i><i></i>
+ </button>
+ <button type="button" class="as-node" data-view="day">
+  <svg class="as-sketch" viewBox="0 0 98 66" aria-hidden="true" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+   <g transform="rotate(-9 47 35)"><rect x="15" y="8" width="59" height="40" rx="5" fill="var(--sky)"/><path d="M22 14h45" stroke="var(--dim)"/></g>
+   <g transform="rotate(6 50 32)"><path d="M24 12H79Q84 12 84 17V48Q84 53 79 53H44L32 62V53H24Q19 53 19 48V17Q19 12 24 12Z" fill="var(--sheet)"/>
+    <circle cx="34" cy="27" r="8" fill="var(--peach)"/><path d="M48 24h23m-23 6h17m-39 11h49m-49 5h32" /><path d="M32 29q-4-7 2-7t2 7l4 3q-6 5-12 0Z" fill="var(--ink)" stroke="none"/>
+   </g><path d="m74 3 2 7 8 1-7 4-1 7-4-7-7-1 7-3Z" fill="var(--gold)"/>
+  </svg>
+  <span><strong>Daily analysts</strong><small>What needs proof?</small></span><i></i><i></i><i></i><i></i>
+ </button>
+ <button type="button" class="as-node" data-view="robot">
+  <svg class="as-sketch" viewBox="0 0 98 66" aria-hidden="true">
+   <g id="asd-arm" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M9 59h81" stroke="var(--dim)"/><path d="M15 58v-5l6-3h25l6 3v5Z" fill="var(--lilac)"/><path d="M15 54h37M21 49v-8h24v8Z" fill="var(--sheet)"/>
+    <path d="M32 42Q4 20 25 12T75 19" fill="none"/><path d="M29 46 16 19Q12 6 27 8l17 28-4 7Z" fill="var(--lilac)"/>
+    <path d="m23 18 10 16m-14-9 9 17" fill="none"/><path d="M24 8 64 11 70 23 24 24Z" fill="var(--sheet)"/>
+    <path d="M35 13h22v7H35Z" fill="var(--lilac)"/><path d="M39 15v3m4-3v3m4-3v3" stroke-width="1"/>
+    <path d="M63 14h10l6 9-6 5-10-6Z" fill="var(--lilac)"/><path d="M70 26h10v6H70Z" fill="var(--gold)"/>
+    <path d="M73 32l-6 5 3 6m7-11 6 5-3 6" fill="none" stroke-width="2.6"/>
+    <circle cx="34" cy="40" r="10" fill="var(--sheet)"/><circle cx="34" cy="40" r="5" fill="var(--die)"/>
+    <circle cx="24" cy="16" r="9" fill="var(--die)"/><circle cx="24" cy="16" r="4" fill="var(--sheet)"/>
+    <circle cx="65" cy="17" r="6" fill="var(--die)"/><circle cx="65" cy="17" r="2" fill="var(--sheet)"/>
+    <path d="M68 48h14v11H68Z" fill="var(--peach)"/><path d="M73 48h4v5h-4Z" fill="var(--sheet)"/>
+   </g>
+  </svg>
+  <span><strong>Robotics</strong><small>Check demand</small></span><i></i><i></i><i></i><i></i>
+ </button>
+ <button type="button" class="as-node" data-view="week">
+  <svg class="as-sketch" viewBox="0 0 98 66" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+   <g transform="matrix(1 .14 -.36 .9 23 2)"><rect x="3" y="9" width="60" height="48" rx="4" fill="var(--peach)"/><rect y="5" width="60" height="48" rx="4" fill="var(--sheet)"/><path d="M4 5h52q4 0 4 4v10H0V9q0-4 4-4Z" fill="var(--gold)"/><path d="M11 1v10M23 1v10M37 1v10M49 1v10" stroke-width="3"/><path d="M9 27h5m7 0h5m7 0h5m7 0h5M9 35h5m7 0h5m7 0h5m7 0h5M9 43h5m7 0h5" stroke-width="3" stroke="var(--dim)"/>
+    <path d="M32 39h20v8H32Z" fill="var(--lilac)"/>
+   </g><path d="m60 42 22-21 6 6-22 21-10 4Z" fill="var(--die)"/><path d="m60 42 6 6-10 4Zm19-18 6 6" fill="var(--sheet)"/>
+  </svg>
+  <span><strong>Weekly review</strong><small>Compare weeks</small></span><i></i><i></i><i></i><i></i>
+ </button>
+ <button type="button" class="as-node" data-view="ideas">
+  <svg class="as-sketch" viewBox="0 0 98 66" aria-hidden="true" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+   <g transform="rotate(-8 52 32)"><rect x="15" y="10" width="65" height="46" rx="4" fill="var(--lilac)"/><path d="M22 19h35m-35 7h45" fill="none"/></g>
+   <g transform="rotate(7 50 32)"><rect x="21" y="11" width="62" height="45" rx="4" fill="var(--sheet)"/><path d="M28 19h18" stroke-width="3"/><path d="M28 49h48M28 36h48" stroke="var(--dim)" stroke-dasharray="2 3"/><path d="m28 42 7-6 8 4 9-11 5 5 10-14" fill="none" stroke="var(--purple)" stroke-width="2.6"/><circle cx="67" cy="20" r="3.5" fill="var(--gold)"/></g>
+   <circle cx="75" cy="44" r="11" fill="var(--lilac)"/><path d="m70 44 4 4 7-9" fill="none" stroke-width="2.4"/>
+  </svg>
+  <span><strong>Trade ideas</strong><small>Why this ticker?</small></span><i></i><i></i><i></i><i></i>
+ </button>
+</nav>`;
+  let pathObserver;
+  function wireReading(el, active) {
+    const app = el.querySelector('#desk-reader'), map = app.querySelector('.as-path');
+    const nodes = [...map.querySelectorAll('[data-view]')];
+    nodes.forEach(node => {
+      const key = node.dataset.view;
+      if (key === active) node.setAttribute('aria-current', 'step');
+      node.onclick = () => { location.hash = readerRoute[key]; };
+    });
+    function connect(){
+  const svg=map.querySelector('.as-lines'),base=svg.getBoundingClientRect()
+  if(!base.width)return
+  svg.setAttribute('viewBox','0 0 '+base.width+' '+base.height)
+  const boxes={}
+  nodes.forEach(n=>{
+   const r=n.getBoundingClientRect()
+   boxes[n.dataset.view]={x:r.x-base.x,y:r.y-base.y,right:r.right-base.x,bottom:r.bottom-base.y,cx:r.x-base.x+r.width/2,cy:r.y-base.y+r.height/2}
+  })
+  const pairs=[['home','day'],['home','week'],['day','robot'],['week','ideas']]
+  const p=svg.querySelectorAll('g>path')
+  const mobile=app.getBoundingClientRect().width<=640
+  pairs.forEach(([a,b],i)=>{
+   const u=boxes[a],v=boxes[b],branch=i<=1
+   if(mobile){
+    const y=u.bottom+4,z=v.y-4
+    const x=u.cx
+    p[i].setAttribute('d',branch?'M'+x+' '+y+' V'+(y+4)+' H'+v.cx+' V'+z:'M'+x+' '+y+' L'+v.cx+' '+z)
+   }else{
+    const x=u.right+9,z=v.x-9,m=(x+z)/2,d=v.cy>u.cy?1:-1
+    p[i].setAttribute('d',branch?'M'+x+' '+u.cy+' H'+(m-8)+' Q'+m+' '+u.cy+' '+m+' '+(u.cy+d*8)+' V'+(v.cy-d*8)+' Q'+m+' '+v.cy+' '+(m+8)+' '+v.cy+' H'+z:'M'+x+' '+u.cy+' L'+z+' '+v.cy)
+   }
+  })
+ }
+
+    pathObserver?.disconnect();
+    pathObserver = new ResizeObserver(connect);
+    pathObserver.observe(map);
+    connect();
+  }
+
+  function readingPage(page, key) {
+    const arrow='<svg viewBox="0 0 18 18" aria-hidden="true" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2 9h13m-6-6 6 6-6 6"/></svg>'
+    const pointer='<svg viewBox="0 0 20 20" aria-hidden="true" fill="var(--die)" stroke="var(--mark)" stroke-width="1.3" stroke-linejoin="round"><path d="M2 1 18 10 11 11 15 17 12 19 8 12 3 17Z"/></svg>'
+    const meta=(a,b)=>'<div class="as-meta"><span>'+a+'</span><span class="as-note">'+b+'</span></div>'
+    const actions=(...arr)=>'<div class="as-actions">'+arr.join('')+'</div>'
+    const fields=arr=>'<dl class="as-fields">'+arr.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'
+    const fold=(label,content,source='')=>'<details><summary>'+label+'</summary><div class="as-fold"><p class="as-copy">'+content+'</p>'+(source?'<p class="as-source">'+source+'</p>':'')+'</div></details>'
+    const story=(a,b,c,d,e)=>'<div><div class="as-meta"><span>'+a+'</span></div><h3>'+b+'</h3><p class="as-copy">'+c+'</p><div class="as-sub">'+link(d,e)+'</div></div>'
+    const art='<svg class="as-art" viewBox="0 0 308 159" role="img" aria-label="A robot arm lifts a package on a factory line"><g stroke="var(--line)" stroke-width="1.3" fill="none" stroke-dasharray="4 4"><path d="M10 136h288M165 7v143M38 94h230"/><path d="M23 132a116 116 0 0 1 232 0"/></g><g transform="translate(31 -3) scale(2.35)"><use href="#asd-arm"/></g><g stroke="var(--ink)" stroke-width="1.6" fill="var(--sheet)"><rect x="170" y="136" width="112" height="14" rx="7"/><circle cx="180" cy="143" r="4"/><circle cx="199" cy="143" r="4"/><circle cx="218" cy="143" r="4"/><circle cx="237" cy="143" r="4"/><circle cx="256" cy="143" r="4"/><circle cx="273" cy="143" r="4"/></g></svg>'
+    const bell=rung=>'<svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><g transform="rotate('+(rung?13:0)+' 32 32)"><circle cx="32" cy="12" r="4" fill="var(--gold)"/><circle cx="32" cy="48" r="7" fill="var(--gold)"/><path d="M12 43Q18 38 18 27A14 14 0 0 1 46 27Q46 39 52 43Q55 49 48 49H16Q9 49 12 43Z" fill="'+(rung?'var(--lilac)':'var(--sheet)')+'"/><path d="M15 43h34M24 29q0-7 5-9"/></g>'+(rung?'<path d="M14 12q-6 4-7 13m11-9q-4 4-5 9m39-8q4 5 3 10m1-14q6 6 5 15"/>':'<path d="m10 9 45 46" stroke-width="6" stroke="var(--sheet)"/><path d="m10 9 45 46"/>')+'</svg>'
+
+    const link = (to, label, bold = false) => `<a class="${bold ? 'as-cta' : 'as-link'}" href="#${esc(to)}">${esc(label)}${arrow}</a>`;
+    const choice = (title, options, current) => `<div class="as-choice" role="group" aria-label="${esc(title)}">${options.map(([to, name]) =>
+      `<button type="button" data-path="${esc(to)}" aria-pressed="${to === current}">${esc(name)}</button>`).join('')}</div>`;
+    const row = (a, b) => `<div class="as-row">${a}${b}</div>`;
+    const split = (a, b) => `<div class="as-split"><div>${a}</div><div class="as-box">${b}</div></div>`;
+    const pair = (a, b) => `<div class="as-section as-pair">${a}${b}</div>`;
+    const heading = (title, copy) => `<h1>${title}</h1><p class="as-lede">${copy}</p>`;
+    const summary = text => esc((String(text || '').split(/(?<=[.!?])\s+(?=[A-Z])/)[0] || '').trim());
+    const localDay = stamp => stamp ? new Date(Date.parse(stamp) + MYT).toISOString().slice(0, 10) : '';
+    const clock = stamp => fmtMYT(stamp).split(', ')[1] || '';
+    const history = K.issueHistory?.length ? K.issueHistory : [K.issue];
+    const latest = K.issue, ideas = latest.ideas || [], fund = latest.fund;
+    const weeks = history.filter(x => x.kind === 'weekly');
+    const latestWeek = weeks.at(-1);
+    const monthly = history.filter(x => x.kind === 'monthly');
+    const kind = x => ({brief:'Pre-open brief', update:'Update', monthly:'Monthly review', weekly:'Weekly review'}[x.kind] || 'Issue');
+    const issueLink = x => 'week/issue/' + x.date;
+    const ideaLink = t => 'week/ideas/' + encodeURIComponent(t);
+    const label = i => esc(i.name.split(' (')[0]);
+    const weight = (x, t) => {
+      const w = x.fund?.weights?.find(r => r.ticker === t);
+      return w ? (w.side === 'short' ? '−' : '') + w.weight + '%' : '—';
+    };
+    const limit = i => i.verdict === 'short' ? i.shortAbove ?? i.buyUpTo : i.buyUpTo;
+    const formatLine = (v, cur) => v == null ? '—' : esc((CCY_SYM[cur] || cur + ' ') + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}));
+    const r = K.reading || {}, daily = r.daily, source = r.source;
+    const dailyDay = localDay(daily?.at), dailyTime = daily?.review ? daily.review + ' MYT' : clock(daily?.at);
+    const feed = K.trust?.x, latestPass = feed?.passes?.at(-1);
+    const checks = r.checks || [];
+    const alerts = (K.alerts || []).filter(a => ideas.some(i => i.ticker === a.ticker));
+    const estimate = r.estimate;
+    if (estimate) {
+      const idx = alerts.findIndex(a => a.at === estimate.at && a.ticker === estimate.ticker && a.line == null);
+      if (idx >= 0) alerts[idx] = {...alerts[idx], ...estimate};
+    }
+    const priceAlert = alerts.find(a => a.price != null && localDay(a.at) >= latest.date && localDay(a.at) >= dailyDay);
+    const sessionDay = [dailyDay, latest.date, localDay(priceAlert?.at)].sort().at(-1);
+    const morning = priceAlert && checks.find(x => x.at < priceAlert.at && x.rows[priceAlert.ticker] &&
+      localDay(x.at) === sessionDay && clock(x.at) >= '06:00' && clock(x.at) < '13:00');
+    const status = a => ({accepted:'Telegram accepted the message', failed:'Telegram send failed', 'not sent':'No Telegram send'}[a.telegram] || 'Logged · Telegram delivery unconfirmed');
+    const scan = (K.hunter?.rows || []).filter(x => !x.onWatchlist);
+    const breakouts = scan.filter(x => x.bucket === 'breakout');
+    const weeklyDiff = x => {
+      const prev = weeks[weeks.indexOf(x) - 1];
+      const match = (items, t) => (items || []).find(i => i.ticker === t);
+      const added = (x.opportunities || []).filter(o => !match(prev?.opportunities, o.ticker));
+      const removed = (prev?.opportunities || []).filter(o => !match(x.opportunities, o.ticker));
+      const changed = [], lines = [], weights = [];
+      for (const i of x.ideas || []) {
+        const old = match(prev?.ideas, i.ticker);
+        if (!old || old.verdict !== i.verdict) changed.push(`${label(i)} · ${old ? esc(VERB[old.verdict]) + ' → ' : ''}${esc(VERB[i.verdict])}`);
+        if (old && limit(old) !== limit(i)) lines.push(`${label(i)} · ${esc(ccyPx(limit(old), old.currency))} → ${esc(ccyPx(limit(i), i.currency))}`);
+      }
+      for (const i of prev?.ideas || []) if (!match(x.ideas, i.ticker)) changed.push(label(i) + ' left the list');
+      const names = new Set([...(prev?.fund?.weights || []), ...(x.fund?.weights || [])].map(w => w.ticker));
+      for (const t of names) if (prev && weight(prev,t) !== weight(x,t)) weights.push(`${esc(t)} ${weight(prev,t)} → ${weight(x,t)}`);
+      if (prev?.fund && x.fund && prev.fund.cash !== x.fund.cash) weights.push(`Cash ${prev.fund.cash}% → ${x.fund.cash}%`);
+      const headline = !prev ? 'The first weekly issue.' : changed.length ? changed[0] : lines.length ? lines[0] :
+        added.length ? label(added[0]) + ' joins the research list.' : weights.length ? 'The model targets changed.' : 'What changed this week?';
+      const calls = changed.join(' · ') || `All ${x.ideas?.length || 0} calls unchanged`;
+      const allocation = !x.fund ? 'No published targets' : weights.join(' · ') || 'Model weights unchanged';
+      return {prev, headline, calls, allocation, added, lines, research: [
+        added.length && 'Added ' + added.map(label).join(', '), removed.length && 'Removed ' + removed.map(label).join(', ')
+      ].filter(Boolean).join('. ') || 'Research list unchanged'};
+    };
+
+    function nextReview() {
+      const slot = r.reviewSlot;
+      if (!slot) return null;
+      const now = new Date(Date.now() + MYT);
+      const date = new Date(now);
+      date.setUTCDate(date.getUTCDate() + (slot.weekday - date.getUTCDay() + 7) % 7);
+      date.setUTCHours(slot.hour, slot.minute, 0, 0);
+      if (date <= now) date.setUTCDate(date.getUTCDate() + 7);
+      const iso = date.toISOString();
+      const day = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][slot.weekday];
+      return {date:iso.slice(0,10), label:`${day} ${fmtDate(iso.slice(0,10))} · ${iso.slice(11,16)} MYT`};
+    }
+    const scheduled = nextReview();
+
+    function firstPage() {
+      const dailyActive = page === 'morning' && !!morning;
+      const a = priceAlert, i = ideas.find(x => x.ticker === a?.ticker);
+      const choices = [];
+      if (dailyDay === sessionDay) choices.push([morning && a ? 'week/morning' : 'week/analysts', dailyTime.replace(' MYT','') + (daily.review ? ' Daily check' : ' Feed check')]);
+      if (a) choices.push(['week', clock(a.at).replace(' MYT','') + ' Price alert']);
+      choices.push([issueLink(latest), kind(latest) + (latest.date === sessionDay ? '' : ' · ' + dShort(latest.date))]);
+      const timeline = `<div class="as-clock"><span class="as-source">${fmtDate(sessionDay)} · MYT</span>${choice('Reading snapshots', choices, dailyActive ? 'week/morning' : 'week')}</div>`;
+      let hero;
+      if (i && (!dailyActive || morning.rows[i.ticker])) {
+        const earlier = morning?.rows[i.ticker], event = dailyActive ? earlier : a;
+        const line = event.line, value = event.price, cur = event.currency;
+        const above = line != null && value > line;
+        const receipt = line != null ? `${formatLine(Math.abs(value-line),cur)} ${above ? 'above' : value < line ? 'below' : 'at'} the alert line` :
+          `${esc(a.from)} → ${esc(a.to)} zone`;
+        const old = earlier && morning.at < a.at && earlier.currency === cur;
+        const inside = dailyActive && line && above && earlier.price <= earlier.limit;
+        const asOf = dailyActive ? morning.at : a.at;
+        const published = history.filter(x => x.snapshot?.at && x.snapshot.at <= asOf).at(-1);
+        const call = published?.ideas?.find(x => x.ticker === i.ticker);
+        const headline = dailyActive ? (inside ? `${label(i)} was <b>in range.</b>` : `${label(i)} at the <b>morning check.</b>`) : `${label(i)} triggered a <b>price alert.</b>`;
+        const lead = dailyActive ? (inside ? 'The price was within the valuation limit but still above the alert line. The morning check did not trigger this alert.' : 'The alert depends on a change from the last recorded price zone.') :
+          `${old ? 'The quote moved from ' + esc(ccyPx(earlier.price,cur)) + ' in the morning to ' + esc(ccyPx(value,cur)) + '.' : 'The price moved from the ' + esc(a.from) + ' zone to ' + esc(a.to) + '.'} ${weight(latest,i.ticker) !== '—' ? 'The ' + dShort(latest.date) + ' model target is ' + weight(latest,i.ticker) + '.' : 'There is no model target.'}`;
+        hero = split(heading(headline, lead) + actions(dailyActive ? link('week/analysts','Read the daily check',true) : link(ideaLink(i.ticker), 'Review ' + i.name.split(' (')[0], true), link('week/alerts',inside ? 'Why no alert?' : 'How the alert works')),
+          row(`<b class="as-name">${esc(i.ticker)}${call ? ' · ' + esc(VERB[call.verdict]) + ' as of ' + dShort(published.date) : ''}</b>`, `<span class="as-source">${dailyActive ? 'Sheet · ' + clock(morning.at) : 'Logged · ' + clock(a.at)}</span>`) +
+          `<div class="as-slip"><div><strong class="as-em">${esc(ccyPx(value,cur))}</strong><p>${receipt}</p></div>${bell(!dailyActive)}</div>
+          <div class="as-prices as-sm"><span>${line != null ? 'Alert ' + (event.above ? 'above' : 'below') : 'Alert line'}<b>${formatLine(line,cur)}</b></span>
+          <span>${event.limit == null ? 'Issue limit · ' + dShort(latest.date) : 'Valuation limit'}<b>${esc(ccyPx(event.limit ?? limit(i),cur))}</b></span></div>` +
+          (event.reconstructed ? '<p class="as-sm as-sub">Line reconstructed from saved levels.</p>' : ''));
+      } else {
+        const prev = history.at(-2), changed = latest.date >= dailyDay && ideas.find(i => {
+          const old = prev?.ideas?.find(o => o.ticker === i.ticker);
+          return !old || old.verdict !== i.verdict || limit(old) !== limit(i) || weight(prev,i.ticker) !== weight(latest,i.ticker);
+        });
+        const lead = latest.opportunities?.find(o => !prev?.opportunities?.some(p => p.ticker === o.ticker)) || latest.opportunities?.[0];
+        hero = split(heading(changed ? label(changed) + ' · ' + esc(VERB[changed.verdict]) : lead ? label(lead) + ' is under review.' : kind(latest),
+          summary(changed?.plain || lead?.what || latest.headline)) + actions(link(changed ? ideaLink(changed.ticker) : lead ? 'week/research' : issueLink(latest), changed ? 'Review the call' : lead ? 'Read the research' : 'Read issue', true)),
+          meta(kind(latest),fmtDate(latest.date)) + `<p class="as-copy">${summary(latest.headline)}</p>` + link(issueLink(latest),'Read the full issue'));
+      }
+      const diff = latestWeek && weeklyDiff(latestWeek);
+      return timeline + hero + pair(
+        story('Daily analysts' + (daily ? ' · ' + dShort(dailyDay) + ' · ' + dailyTime : ''), source?.robotics ? 'What can we verify about the robots?' : 'What needs checking?',
+          daily ? `${source ? '@' + esc(source.author) + ' · ' : ''}${coverage(daily)}` : 'No collection pass recorded.', 'week/analysts','Read the daily check'),
+        diff ? story('Weekly review · ' + dShort(latestWeek.date), diff.headline, diff.calls + '. ' + diff.allocation + '.' + (scheduled ? `<br><span class="as-sm">Next review starts ${scheduled.label}</span>` : ''), 'week/weekly','Compare weeks') : '') +
+        `<div class="as-section">${row(`<span class="as-sm">${a && !dailyActive ? status(a) : 'Latest issue · ' + fmtDate(latest.date)}</span>`,link('week/ideas', 'All ' + ideas.length + ' ideas'))}
+        ${actions(link('week/issue', 'Full issue & calendar'),link('week/alerts','Alert history'),link('workings','Workings · evidence & tests'))}</div>`;
+    }
+
+    function coverage(p) {
+      const partial = p.partial;
+      return `${p.ok} of ${p.total} complete` + (partial ? ` · ${partial.length} partial · ${p.total - p.ok - partial.length} unavailable` : ` · ${p.total - p.ok} incomplete`);
+    }
+    function analystPage() {
+      if (!daily) return heading('Daily analysts','No collector pass is available yet.') + actions(link('signals','Check feed health'));
+      const incomplete = (daily.failed || []).map(h => '@' + esc(h) + (daily.partial?.includes(h) ? ' (partial)' : '')).join(', ');
+      const title = source?.robotics ? 'Did customers <b>pay for the robots?</b>' : 'What needs <b>independent proof?</b>';
+      const more = latestPass && latestPass.at > daily.at;
+      return meta('Signals / Daily analysts · ' + fmtDate(dailyDay) + ' · ' + dailyTime, daily.ok === daily.total ? 'Full coverage' : 'Partial coverage') +
+        split(heading(title, daily.quiet ? 'The morning review found no material change.' + (priceAlert ? ' A later price alert is a separate event.' : '') :
+          daily.review ? 'Check the latest issue for any change in verdict.' : 'These are collection results. A completed analyst review has not been recorded for this pass.'),
+          row('<b>Analyst coverage</b>', `<span class="as-code">${daily.read != null ? daily.read + ' posts read' : daily.added + ' new items'}</span>`) +
+          `<div class="as-reach" aria-hidden="true">${Array.from({length:daily.total}, (_,i) => `<i class="${i<daily.ok ? '' : i<daily.ok+(daily.partial?.length||0) ? 'partial' : 'missing'}"></i>`).join('')}</div>
+          <p class="as-sm">${coverage(daily)}</p>` + (incomplete ? fold('Which feeds were incomplete?',incomplete) : '')) +
+        (source ? pair(`<div><div class="as-iconline">${pointer}<b>@${esc(source.author)}</b><small class="as-source">${fmtMYT(source.sharedAt)}</small></div>
+           <h3>“${esc(source.excerpt)}”</h3><p class="as-copy">${srcLink(source.url, 'Original post · ' + fmtMYT(source.at))}${source.sharedUrl !== source.url ? ' · ' + srcLink(source.sharedUrl,'Shared thread') : ''}</p></div>`,
+          `<div><div class="as-iconline"><span class="as-code as-em">What to check</span></div><h3>${source.robotics ? 'Look for repeat orders.' : 'Compare the claim with filings.'}</h3>
+          <p class="as-copy">${source.robotics ? 'Separate demonstrations from paid deployments. Check supplier sales and customer reorders before changing the view.' : 'Check the reporting period, units and guidance against primary sources before revising a call.'}</p>
+          ${actions(source.robotics ? link('week/robotics','Check robotics demand',true) : link('signals','Review evidence',true))}</div>`) :
+          '<p class="as-section">No attributable public observation in this window.</p>') +
+        `<div class="as-section">${more ? `<h3>Last saved collection · ${fmtMYT(latestPass.at)}</h3><p class="as-copy">${coverage(latestPass)}. ${latestPass.added} new items.</p>
+        ${latestPass.failed?.length ? fold('Later incomplete feeds', latestPass.failed.map(h=>'@'+esc(h)).join(', ')) : ''}` : ''}
+        ${r.timeout ? `<p class="as-copy as-badge">The collector timed out at ${fmtMYT(r.timeout)}. No new feed count was saved.</p>` : ''}
+        ${actions(link('week/alerts','Check price alerts'),link('signals','All signals & feed health'))}</div>`;
+    }
+
+
+    function weeklyPage() {
+      const x = weeks.find(w => w.date === key) || latestWeek;
+      if (!x) return heading('Weekly review', 'No weekly issue has been published yet.');
+      const diff = weeklyDiff(x), next = weeks[weeks.indexOf(x) + 1];
+      const later = history.filter(h => ['brief','update'].includes(h.kind) && h.date > x.date && (!next || h.date < next.date));
+      const archive = monthly.filter(m => m.date > x.date && (!next || m.date < next.date));
+      const span = diff.prev && dayDiff(diff.prev.date, x.date);
+      const comparison = diff.prev ? 'Compared with ' + fmtDate(diff.prev.date) + (span === 7 ? '' : ' · ' + span + ' days') : 'First issue';
+      const upcoming = !next && scheduled ? `<p class="as-sm">Next weekly review starts <b>${scheduled.label}</b></p>` : '';
+      const lead = diff.added[0];
+      const published = x.fund?.weights || [];
+      const exposure = side => published.filter(w => (w.side || 'long') === side).reduce((sum,w) => sum+w.weight,0);
+      const mix = x.fund ? `<p class="as-sm as-sub">${exposure('long')}% long · ${x.fund.cash}% cash · ${exposure('short')}% short</p>` : '';
+      const intro = !diff.prev ? `${x.ideas.length} published ideas. ${diff.added.length} more names to research.` :
+        lead && diff.headline.includes('research list') ? summary(lead.what) : summary(x.changed?.[0] || x.headline);
+      const changes = [['Research',diff.research], ['Verdicts',diff.calls],['Limits',diff.lines.join(' · ') || (diff.prev ? 'No revisions' : 'Starting levels')],['Model',diff.allocation]];
+      return meta('Weekly review · ' + fmtDate(x.date), comparison) +
+        `<div class="as-row as-review-dates">${choice('Compare weekly issues',weeks.map(w => ['week/weekly/' + w.date, fmtDate(w.date)]), 'week/weekly/'+x.date)}${upcoming}</div>` +
+        split(heading(diff.headline, intro) +
+          actions(link(issueLink(x),'Read the ' + dShort(x.date) + ' issue',true),link('workings/'+x.date,'Evidence from that issue')),
+          row(span && span !== 7 ? '<b>Since the last review</b>' : '<b>Week on week</b>', '<span class="as-source">As published</span>') + fields(changes) + mix) +
+        `<div class="as-section"><h3>Next check</h3><p class="as-copy">${lead?.check ? label(lead) + ' · ' + esc(lead.check) : esc(x.calendar?.[0]?.event || x.ideas?.[0]?.nextCheck?.what || 'See the issue calendar.')}</p>
+        ${lead ? fold('Why is ' + label(lead) + ' under review?',esc(lead.what),(lead.sources || []).map(u => srcLink(u,host(u))).join(' · ')) : ''}
+        ${actions(next ? link('week/weekly/'+next.date,'Next weekly review') : link('week/ideas','Current trade ideas'),link('record','Latest track record'))}</div>` +
+        (archive.length ? `<div class="as-section"><h3>Monthly deep review</h3>${archive.map(m => link(issueLink(m),fmtDate(m.date))).join('')}</div>` : '') +
+        (later.length ? `<div class="as-section"><h3>Later briefs & updates</h3>${later.map(h => `<div class="as-sub">${link(issueLink(h),kind(h)+' · '+fmtDate(h.date))}<p class="as-sm">${summary(h.headline)}</p></div>`).join('')}</div>` : '');
+    }
+
+    function roboticsPage() {
+      const layer = SC?.layers?.find(l => l.layer === 'robotics'), members = layer?.members || {};
+      const prior = layer?.median?.slice(3,6) || [];
+      const before = prior.length === 3 && prior.every(Number.isFinite) ? prior.reduce((a,b) => a+b,0) / 3 : null;
+      const after = layer?.g3;
+      const stock = Object.keys(members).map(t => scan.find(s => s.symbol === t + '.TW' || s.symbol === t + '.TWO')).find(Boolean);
+      const companies = D.companies.filter(c => c.layer === 'robotics');
+      const names = regex => companies.filter(c => regex.test(c.what)).map(c => c.ticker);
+      const vehicles = names(/closed.end|investment vehicle/i);
+      const parts = companies.filter(c => /\.(TW|T)$/.test(c.ticker)).map(c => c.ticker);
+      const systems = companies.filter(c => ![...vehicles,...parts].includes(c.ticker)).map(c => c.ticker);
+      const group = ts => ts.map(t => `<a href="#c/${encodeURIComponent(t)}">${esc(byTicker[t].name)}</a>`).join(', ') || '—';
+      const sales = after != null && before != null && after > 0 && after < before;
+      return meta('Guide / Demand / Physical AI & robotics', 'Factory sales and share prices') +
+        `<div class="as-split"><div>${heading(sales ? 'Sales grew. <b>Growth slowed.</b>' : 'Is demand reaching suppliers?',
+          layer ? `${layer.up} of ${layer.of} Taiwan suppliers grew sales year on year in ${fmtMonth(SC.months[0])}. The share price is a separate test.` : 'The supplier scan is unavailable. Use the Guide to check the businesses.')}</div>${art}</div>` +
+        pair(`<div><p class="as-source">Taiwan MOPS · Monthly sales</p><h3 class="as-sub">Supplier sales</h3>
+          ${layer ? `<div class="as-metric"><span class="as-number">${before != null ? pct(+before.toFixed(1)) + ' → ' : ''}${pct(after)}</span></div>
+          <p class="as-copy">Three-month average of median year-on-year growth${before != null ? ', through ' + fmtMonth(SC.months[3]) + ' and ' + fmtMonth(SC.months[0]) : ''}.</p>
+          ${fold('Which suppliers count?',esc(Object.values(members).join(', ')), srcLink(SC.source,'Exchange sales table'))}` : 'No reading.'}</div>`,
+          `<div><p class="as-source">Share price${stock ? ' · Close on ' + fmtDate(stock.date) : ''}</p>
+          ${stock ? `<h3 class="as-sub">${esc(members[stock.symbol.split('.')[0]])} shares</h3><div class="as-metric"><span class="as-number">${pct(stock.ret20dPct)}</span><span class="as-tag">${esc(HT_LBL[stock.bucket])}</span></div>
+          <p class="as-copy">Over 20 sessions · ${pct(stock.vs50dPct)} versus the 50-day average. ${esc(ccyPx(stock.close,stock.currency))} at the close.</p>` : 'No matching supplier quote.'}
+          ${link('signals/hunter','See the scanner rules')}</div>`) +
+        `<div class="as-section"><h3>Who does what?</h3>${fields([['Systems & automation',group(systems)],['Motion components',group(parts)],['Investment vehicles',group(vehicles)]])}
+        <p class="as-copy">Check for repeat orders and paid deployments. A fund breakout alone cannot establish customer demand.</p>
+        ${actions(link('map/robotics','Open the Guide',true),link('week/scanner','Inspect scanner results'),link('week/analysts','Daily analysts'))}</div>`;
+    }
+
+    function tradePage() {
+      const current = page === 'research' || page === 'scanner' ? page : 'ideas';
+      const leads = latest.opportunities || [];
+      let content = meta('Trade ideas · ' + fmtDate(latest.date),'Simulated portfolio') +
+        choice('Stage of research', [['week/ideas',ideas.length+(ideas.length === 1 ? ' open idea' : ' open ideas')],['week/research','Research · '+leads.length],['week/scanner','Scanner · '+breakouts.length+(breakouts.length === 1 ? ' breakout' : ' breakouts')]], 'week/' + current);
+      if (current === 'research') {
+        return content + '<h1>Research leads</h1><p class="as-copy">These names are being checked. They have no published call here.</p>' +
+          leads.map(o => `<div class="as-section">${split(`<h2>${label(o)} <span class="as-em">${esc(o.ticker)}</span></h2><p class="as-copy">${esc(o.what)}</p>`,
+            '<h3>What would move it forward?</h3>' + fields([[o.by ? fmtDate(o.by) : 'Check',esc(o.check)],['Sources',(o.sources || []).map((u,i)=>srcLink(u,host(u)+' '+(i+1))).join(' · ') || 'See issue']]))}</div>`).join('') +
+          actions(link('week/weekly','Compare weekly research'),link(issueLink(latest),'Read the full issue'));
+      }
+      if (current === 'scanner') {
+        return content + heading('Scanner results', 'A screen flags unusual price and volume. A published call needs a separate research decision.') +
+          `<p class="as-source as-sub">${K.hunter ? 'Scan · ' + fmtMYT(K.hunter.asOf) : 'No scan available'}</p>` +
+          (breakouts.length ? breakouts.map(s => `<div class="as-section">${split(`<h2>${esc(s.symbol)} · Breakout</h2><p class="as-copy">${esc(s.name)} · ${fmtDate(s.date)} close</p><p class="as-copy">${riskFlags(s)}</p>`,
+            fields([['Close',esc(ccyPx(s.close,s.currency)) + ' vs prior 20-day high ' + esc(ccyPx(s.hi20,s.currency))], ['Volume',esc(s.volRatio)+'× · minimum 1.8×'],['50-day average',pct(s.vs50dPct) + ' vs rising average · must be below +30%']]))}</div>`).join('') : '<p class="as-copy">No breakouts in this view.</p>') +
+          actions(link('signals/hunter','Full table & risk flags',true),link('week/research','Research leads'));
+      }
+      const i = ideas.find(x => encodeURIComponent(x.ticker) === key) || ideas[0];
+      if (!i) return content + '<h1>No open ideas.</h1>';
+      const button = (x, html) => `<button type="button" data-path="${esc(ideaLink(x.ticker))}" aria-pressed="${x === i}">${html}</button>`;
+      const extra = (fund?.weights || []).filter(w => !ideas.some(x => x.ticker === w.ticker)).map(w => esc(w.ticker) + ' ' + weight(latest,w.ticker));
+      const nc = i.nextCheck || {}, a = alerts.find(a => a.ticker === i.ticker && a.price != null);
+      const target = weight(latest,i.ticker);
+      const recent = checks.filter(c => c.at > K.pricesAsOf && c.rows[i.ticker]?.currency === i.currency).at(-1);
+      const q = recent ? recent.rows[i.ticker] : K.quotes?.[i.ticker];
+      content += `<div class="as-ticket"><div class="as-list" role="group" aria-label="Published ideas">
+        <div><span>Company</span><span>Call</span><span>Model</span></div>
+        ${ideas.map(x => button(x,`<span><b>${label(x)}</b><small>${esc(x.ticker)}</small></span><span>${esc(VERB[x.verdict])}</span><span class="as-code">${weight(latest,x.ticker)}</span>`)).join('')}
+        <p class="as-sm as-sub">A dash means no model target. ${fund ? [...extra, 'Cash ' + fund.cash + '%'].join(' · ') : 'No targets published.'}</p></div>
+        <div class="as-box"><div class="as-guts" role="group" aria-label="Choose a ticker">${ideas.map(x => button(x,esc(x.ticker))).join('')}</div>
+        ${row(`<h1 class="as-title">${label(i)}</h1>`, `<span class="as-code">${esc(VERB[i.verdict])} · ${target === '—' ? 'No model target' : target + ' model target'}</span>`)}
+        <p class="as-copy">${summary(i.plain || i.whyNow)}</p><div class="as-stat">
+        <div><div class="as-sm">Sheet quote</div><strong class="as-number as-em">${esc(ccyPx(q?.price,i.currency))}</strong><div class="as-source">${q ? fmtMYT(recent?.at || K.pricesAsOf) : 'Unavailable'}</div></div>
+        <div><div class="as-sm">${i.verdict === 'short' ? 'Short above' : 'Valuation limit'}</div><strong class="as-number">${esc(ccyPx(limit(i),i.currency))}</strong><div class="as-source">${fmtDate(latest.date)}</div></div></div>
+        ${fields([['Next check',(nc.date ? fmtDate(nc.date) + ' · ' : '') + esc(nc.what || 'No scheduled check') + ' ' + srcLink(nc.source)],['Exit test',esc(i.exitIf || 'See issue')]])}
+        ${nc.threshold ? fold('What would change the view?',esc(nc.threshold)) : ''}
+        ${fold('Workings · Why this call?',esc(i.whyNow || i.think) + (i.buyUpToLogic || i.shortAboveLogic ? '</p><p class="as-copy">' + esc(i.buyUpToLogic || i.shortAboveLogic) : ''), (i.sources||[]).map(u=>srcLink(u,host(u))).join(' · '))}
+        ${a ? link('week/alerts','Price alert · ' + fmtMYT(a.at)) : ''}</div></div>`;
+      return content + actions(link('week/issue','Full issue & model'),link('workings','Research methods'));
+    }
+
+    function alertPage() {
+      return heading('Why did the alert fire?', 'The desk compares each quote with its last recorded zone. To cross a boundary the move must clear the larger of 1.5% or a quarter of the typical daily range.') +
+        `<p class="as-copy">New levels start silently. A frozen name cannot generate a buy or add alert. Telegram acceptance confirms the API response only.</p>` +
+        (alerts.length ? alerts.map(a => {
+          const old = checks.filter(x => x.at < (a.quoteAt || a.at) && x.rows[a.ticker] && localDay(x.at) === localDay(a.at)).at(-1);
+          const obs = old?.rows[a.ticker];
+          const lines = [];
+          if (obs && a.price != null) lines.push([clock(old.at), esc(ccyPx(obs.price,obs.currency)) + (obs.line == null ? '' : ' · lower alert line ' + formatLine(obs.line,obs.currency))]);
+          if (a.line != null) lines.push([a.above ? 'Above' : 'Below',formatLine(a.line,a.currency) + (a.reconstructed ? ' · reconstructed from saved levels' : ' · buffered threshold')]);
+          lines.push([clock(a.at),esc(a.text)], ['Telegram',status(a)]);
+          return `<div class="as-section"><h3>${esc(a.name)} · ${fmtDate(localDay(a.at))}</h3>${fields(lines)}${link(ideaLink(a.ticker),'Review current call')}</div>`;
+        }).join('') : '<p class="as-section">No recent alert for an open idea.</p>') + actions(link('signals','All signals'),link('week','First page'));
+    }
+
+    const views = {analysts:analystPage, weekly:weeklyPage, robotics:roboticsPage, ideas:tradePage,
+      scanner:tradePage, research:tradePage, alerts:alertPage};
+    const active = {analysts:'day',weekly:'week',robotics:'robot',ideas:'ideas',research:'ideas',scanner:'ideas'}[page] || 'home';
+    const selected = page === 'ideas' && (ideas.find(x => encodeURIComponent(x.ticker) === key) || ideas[0]);
+    return {active, html:`<div id="desk-reader">${readingMap}<div class="as-main">${(Object.hasOwn(views,page) ? views[page] : firstPage)()}</div></div>` +
+      (selected ? `<section class="dsec2"><div class="dwrap"><div class="sec-h"><h2>Evidence for ${label(selected)}</h2></div>${ideaCard(selected)}</div></section>` : '')};
+  }
+
+  const readerRoute = {home:'week',day:'week/analysts',week:'week/weekly',robot:'week/robotics',ideas:'week/ideas'};
+  function renderReading(el) {
+    const [,page,key] = location.hash.split('/');
+    pathObserver?.disconnect();
+    if (page === 'issue') { renderIssueD(el, key); return; }
+    const result = readingPage(page,key);
+    el.innerHTML = result.html + trustBar();
+    wireReading(el,result.active);
+    wireTrust(el);
+    wireLensTabs(el);
+    arrive(el);
+  }
+
+
+  function renderIssueD(el, date) {
     const hist = K.issueHistory && K.issueHistory.length ? K.issueHistory : [K.issue];
-    const curIdx = tmIdx < 0 || tmIdx >= hist.length ? hist.length - 1 : tmIdx;
-    const isHist = curIdx < hist.length - 1;
+    const idx = hist.findIndex(x => x.date === date);
+    const curIdx = idx < 0 ? hist.length - 1 : idx;
+    const isHist = idx >= 0;
     const x = hist[curIdx], ideas = x.ideas || [], opps = x.opportunities || [], chain = x.chain || [];
     const asOfDate = isHist ? x.date : null;
     const hh = splitHeadline(x.headline);
@@ -2823,10 +3214,10 @@
     const pxDate = (K.pricesAsOf || '').slice(0, 10);
     const fresherPx = !isHist && pxDate && pxDate > x.date;
     const blotter = `<div class="wait-card i-glance pm-blotter">
-      <div class="bl-head"><h2>PM blotter</h2><span class="mono muted">${isHist ? fmtDate(x.date) : esc(fmtMYT(K.pricesAsOf))}</span></div>
-      <div class="scroll"><table class="bl-tbl"><thead><tr><th>Name</th><th>Call</th><th class="r">Live px</th><th class="r">1D</th><th class="r">vs line</th><th class="r">Next</th></tr></thead><tbody>${ideas.map(i => {
+      <div class="bl-head"><h2>Published calls</h2><span class="mono muted">${isHist ? fmtDate(x.date) : esc(fmtMYT(K.pricesAsOf))}</span></div>
+      <div class="scroll"><table class="bl-tbl"><thead><tr><th>Name</th><th>Call</th><th class="r">Model</th><th class="r">${isHist ? 'Issue quote' : 'Quote'}</th><th class="r">1D</th><th class="r">vs line</th><th class="r">Next</th></tr></thead><tbody>${ideas.map(i => {
         const q = (K.quotes || {})[i.ticker] || {}, cur = i.currency || q.currency || '';
-        const pxVal = asOfDate ? closeOn(i.ticker, asOfDate) : q.price;
+        const pxVal = asOfDate ? publishedQuote(i.ticker, asOfDate) : q.price;
         const tm = !asOfDate && K.tech ? K.tech[i.ticker] : null;
         const lvl = i.verdict === 'short' ? (i.shortAbove != null ? i.shortAbove : i.buyUpTo) : i.buyUpTo;
         const dist = pxVal != null && lvl ? ((pxVal / lvl - 1) * 100) : null;
@@ -2835,20 +3226,25 @@
         const distCls = dist == null ? '' : (i.verdict === 'short' ? (dist >= 0 ? 'up' : 'dn') : (dist <= 0 ? 'up' : ''));
         return `<tr>
           <td><a href="#i-${esc(i.ticker)}" data-jumpi="${esc(i.ticker)}"><b>${esc(shortT(i.ticker))}</b><small>${esc(i.name.split(' (')[0])}</small></a></td>
-          <td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict] || esc(i.verdict)}${w ? ` ${w.side === 'short' ? '−' : ''}${w.weight}%` : ''}</span></td>
+          <td><span class="pillx ${i.verdict === 'buy' ? 'buy' : ['short', 'avoid', 'exit'].includes(i.verdict) ? 'frozen' : ''}"><i></i>${VERB[i.verdict] || esc(i.verdict)}</span></td>
+          <td class="r mono">${w ? `${w.side === 'short' ? '−' : ''}${w.weight}%` : '—'}</td>
           <td class="r mono"><b>${esc(ccyPx(pxVal, cur))}</b><small>${esc(VERB_LONG[i.verdict] || '')} ${esc(ccyPx(lvl, cur))}</small></td>
           <td class="r mono">${tm && tm.chg1d != null ? pct(tm.chg1d) : '—'}</td>
           <td class="r mono ${distCls}">${dist != null ? `${dist >= 0 ? '+' : ''}${dist.toFixed(1)}%` : '—'}</td>
-          <td class="r mono">${nd != null ? (nd <= 0 ? '<b>today</b>' : `${nd}d`) : '—'}</td>
+          <td class="r mono">${nd != null ? (nd < 0 ? 'past due' : nd === 0 ? '<b>today</b>' : `${nd}d`) : '—'}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
-      <p class="muted bl-foot">${isHist ? `Closes as of ${fmtDate(x.date)} (historical replay · zero hindsight).` : fresherPx ? `Live sheet prices (${fmtDate(pxDate)}) are fresher than ${fmtDate(x.date)} brief prose.` : `Last price from the Google Sheet.`} Research support, not advice.</p></div>`;
+      <p class="muted bl-foot">${isHist ? `Issue quotes · ${x.snapshot ? fmtMYT(x.snapshot.at) : 'snapshot unavailable'}.` : fresherPx ? `Live sheet prices (${fmtDate(pxDate)}) are fresher than ${fmtDate(x.date)} brief prose.` : `Last price from the Google Sheet.`} Research support, not advice.</p></div>`;
     const kind = x.kind === 'monthly' ? 'Monthly issue' : x.kind === 'update' ? 'Update' : x.kind === 'brief' ? 'Pre-open brief' : 'Issue';
-    el.innerHTML = `${trustBar()}<article class="dweek iweek">
+    el.innerHTML = `<div id="desk-reader"><div class="as-archive"><a class="as-link" href="#week">← First page</a>
+      <a class="as-link" href="#week/weekly/${(hist.slice(0,curIdx+1).filter(h=>h.kind === 'weekly').at(-1) || x).date}">Weekly review</a>
+      <a class="as-link" href="#workings/${x.date}">Evidence for this issue</a>
+      ${isHist ? '<a class="as-link" href="#week/issue">Latest issue with current quotes</a>' : ''}<a class="as-link" href="#week/ideas">Current ideas</a></div></div>
+      ${isHist ? '' : trustBar()}<article class="dweek iweek">
       <section class="dhero canvasbg i-hero${isHist ? ' is-hist' : ''}" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
           <p class="dateline">${kind} of ${fmtDate(x.date)} ${inlineTimeMachine(hist, curIdx)} <button class="i-old" type="button" data-oldmemos>Older memos</button></p>
-          ${isHist ? `<p class="tm-banner">Historical snapshot · <b>${fmtDate(x.date)}</b> (zero hindsight — exact weights &amp; calls published that day)</p>` : ''}
+          ${isHist ? `<p class="tm-banner">As published · <b>${fmtDate(x.date)}</b> · ${x.snapshot ? 'quotes frozen at ' + fmtMYT(x.snapshot.at) : 'issue quotes unavailable'}</p>` : ''}
           <h1 id="d-verdict" class="crisp-h1"><span class="k">${esc(hh.k)}</span>${hh.g ? ` <span class="g">${esc(hh.g)}</span>` : ''}</h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           ${since.length ? `<ul class="since-d">${since.map(e => `<li><time>${dShort(e.date)}</time><b>${esc(shortT(e.ticker))}</b> ${esc(e.verdict)}: ${esc(e.headline)}</li>`).join('')}</ul>` : ''}
@@ -2859,7 +3255,6 @@
 
       ${!isHist ? radarStrip() : ''}
 
-      ${!isHist ? hunterWeekSection() : ''}
 
       ${fundSec(x, K.record, isHist)}
 
@@ -2869,7 +3264,7 @@
       </div></section>
 
       <section class="dsec2" id="i-list" aria-labelledby="i-list-h"><div class="dwrap">
-        <div class="sec-h"><h2 id="i-list-h">${ideas.length === 1 ? 'One idea' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][ideas.length] || ideas.length} ideas`}, <span class="g">Fundamental, Technical &amp; Catalyst Playbook</span></h2><p>Imminent catalysts (&lt;7 days) open straight to their Playbook tab. Switch tabs for live ATR, RS vs SMH, valuation, and the blind second opinion.</p></div>
+        <div class="sec-h"><h2 id="i-list-h">${ideas.length === 1 ? 'One idea' : `${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][ideas.length] || ideas.length} ideas`}, <span class="g">Fundamental, Technical &amp; Catalyst Playbook</span></h2><p>${isHist ? 'Select a tab to see the original reasoning and the price history available by this date.' : 'Select a tab for the valuation, price history and opposing view.'}</p></div>
         <div class="i-ideas">${ideas.map(i => ideaCard(i, asOfDate)).join('')}</div>
       </div></section>
 
@@ -2880,11 +3275,11 @@
           <p class="i-pills"><span class="pillx">${esc(layerName(o.layer))}</span>${o.crowd ? `<span class="pillx">${CROWD_WORD[o.crowd] || esc(o.crowd)}</span>` : ''}</p>
           <p>${esc(o.what)}</p><p class="i-next"><b>Check by ${o.by ? dShort(o.by) : '—'}:</b> ${esc(o.check || '')} ${(o.sources || []).map(u => srcLink(u)).join(' ')}</p></article>`).join('')}</div>` : ''}
       </div></section>
-      <footer class="dwrap dfoot">Research support, not advice. Prices from the Google Sheet at ${esc(fmtMYT(K.pricesAsOf))}; every other figure links to its source. Model portfolio tracks simulated % allocations only.</footer>
+      <footer class="dwrap dfoot">Research support only. ${isHist ? 'Historical issue of ' + fmtDate(x.date) : 'Sheet quotes at ' + esc(fmtMYT(K.pricesAsOf))}. Model weights are simulated.</footer>
     </article>`;
     wireTrust(el);
     wireLensTabs(el);
-    el.querySelectorAll('[data-tm]').forEach(b => b.addEventListener('click', () => { tmIdx = +b.dataset.tm; renderIssueD(el); }));
+    el.querySelectorAll('[data-tm]').forEach(b => b.addEventListener('click', () => { location.hash = 'week/issue/' + hist[+b.dataset.tm].date; }));
     arrive(el);
     el.querySelectorAll('[data-oldmemos]').forEach(b => b.addEventListener('click', () => { issueView = false; deskIdx = 0; renderWeekD(); window.scrollTo(0, 0); }));
     el.querySelectorAll('[data-jumpi]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('i-' + a.dataset.jumpi); if (t) t.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); }));
@@ -2894,7 +3289,7 @@
   function renderWeekD() {
     const el = $('#week');
     if (!K || !K.memos || !K.memos.length) { noDesk(el); return; }
-    if (K.issue && issueView) { renderIssueD(el); return; }
+    if (K.issue && issueView) { renderReading(el); return; }
     const m = K.memos[Math.min(deskIdx, K.memos.length - 1)], latest = deskIdx === 0;
     STAGE = m.accumulate.filter(isCall).map(a => {
       const s = callState(m, a, latest), q = (K.quotes || {})[a.ticker] || {};
@@ -2965,7 +3360,7 @@
     el.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => stagePick(b.dataset.open, true)));
     const sel = $('#issue-pick');
     if (sel) sel.addEventListener('change', () => { deskIdx = +sel.value; renderWeekD(); window.scrollTo(0, 0); });
-    el.querySelectorAll('[data-newissue]').forEach(b => b.addEventListener('click', () => { issueView = true; renderWeekD(); window.scrollTo(0, 0); }));
+    el.querySelectorAll('[data-newissue]').forEach(b => b.addEventListener('click', () => { issueView = true; location.hash = 'week'; renderWeekD(); window.scrollTo(0, 0); }));
   }
 
   // ---------- the public issue: the same canvas, without anyone's lines or money ----------
@@ -2979,13 +3374,13 @@
     const centre = `<div class="wait-card pub"><h2>${st.n ? `${st.ahead} of ${st.n} calls ahead of ${esc(P.bench)}` : 'No calls yet'}</h2>
       <p>${st.n ? `Every call the desk has made, marked against ${esc(P.bench)} from the day it opened, ${sgn(st.avg)} points on average. Losses stay on the board.` : 'The record starts with the first call.'}</p>
       <a class="wc-open" href="#d-record">See the record</a></div>`;
-    const from = latest ? todayMYT : m.date;
+    const from = latest && !publicIsStale ? todayMYT : m.date;
     const evs = (mk.calendar || []).map(x => ({ date: x.date, t: x.ticker, text: x.event })).sort((p, q) => p.date.localeCompare(q.date));
     el.innerHTML = `<article class="dweek">
       <section class="dhero canvasbg" aria-labelledby="d-verdict"><div class="dwrap dhero-in">
         <div class="dhero-text">
-          <p class="dateline">Issue of ${fmtDate(m.date)}${m.window ? `, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}` : ''}${latest ? '' : ', a past issue'}</p>
-          <p class="muted small">Latest public issue: ${esc(fmtDate(P.issues[0].date))}. Bundle built: ${esc(fmtMYT(P.built))}. ${publicIsStale ? 'The public research issue is not current; treat it as historical.' : 'Build time and research issue date are distinct.'}</p>
+          <p class="dateline">${publicIsStale || !latest ? 'Historical issue' : 'Issue'} of ${fmtDate(m.date)}${m.window ? `, read from ${dShort(m.window.from)} to ${dShort(m.window.to)}` : ''}${latest ? '' : ', a past issue'}</p>
+          <p class="muted small">Latest public research · ${esc(fmtDate(P.issues[0].date))}. File refreshed ${esc(fmtMYT(P.built))}. ${publicIsStale ? 'Read the calls and calendar as historical research.' : ''}</p>
           <h1 id="d-verdict"><span class="k">${wordsIn(hh.k, 'w')}</span> <span class="g">${esc(hh.g)}</span></h1>
           ${hh.rest ? `<p class="lede">${esc(hh.rest)}</p>` : ''}
           <p class="lede sub">Analysts on X who follow the AI hardware chain, sceptics included, read and argued with every week. Every figure links to its source. Research, not advice.</p>
@@ -3019,19 +3414,20 @@
   function deskBlock(t) {
     if (!K || !K.memos || !K.memos.length) return '';
     const m = K.memos[0];
-    const a = m.accumulate.find(x => x.ticker === t);
-    const lv = LV[t] || (a && a.levels && Object.assign({ action: a.action }, a.levels));
+    const idea = K.issue?.ideas?.find(x => x.ticker === t);
+    const a = !K.issue && m.accumulate.find(x => x.ticker === t);
+    const lv = !idea && (LV[t] || (a && a.levels && Object.assign({ action: a.action }, a.levels)));
     const calls = K.calls.filter(c => c.ticker === t);
     const open = calls.find(c => !c.closed);
     const evs = (K.events || []).filter(e => e.ticker === t).slice(0, 6);
     const views = (K.track || []).flatMap(x => x.rows).filter(r => r.ticker === t && !r.ended).sort((p, q) => q.lastSeen.localeCompare(p.lastSeen));
-    const b = m.board.find(x => x.ticker === t);
-    if (!a && !lv && !calls.length && !evs.length && !views.length && !b) return '';
+    const b = !K.issue && m.board.find(x => x.ticker === t);
+    if (!idea && !a && !lv && !calls.length && !evs.length && !views.length && !b) return '';
     const VER = { confirms: 'confirms', mixed: 'mixed', breaks: 'breaks' };
     const hasHist = (HIST[t] || []).length > 4;
     return `<section class="desk-block">
-      <div class="db-head"><h4>On the desk</h4>${a ? `<span class="pill act-${esc(a.action)}">${esc(a.action === 'track' ? 'watchlist' : a.action)}</span><span class="conf">${esc(a.confidence)} confidence · memo ${fmtDate(m.date)}</span>` : '<span class="conf">not on the latest list</span>'}</div>
-      ${a ? `<p class="thesis">${esc(a.thesis)}</p>` : ''}
+      <div class="db-head"><h4>On the desk</h4>${idea ? `<b>${esc(VERB[idea.verdict])} · ${fmtDate(K.issue.date)}</b>` : a ? `<span class="pill act-${esc(a.action)}">${esc(a.action === 'track' ? 'watchlist' : a.action)}</span><span class="conf">${esc(a.confidence)} confidence · memo ${fmtDate(m.date)}</span>` : '<span class="conf">not on the latest list</span>'}</div>
+      ${idea ? `<p class="thesis">${esc(idea.plain)} <a href="#week/ideas/${encodeURIComponent(t)}">Review this call →</a></p>` : a ? `<p class="thesis">${esc(a.thesis)}</p>` : ''}
       ${lv ? (hasHist ? ladder(t, lv, lv.action || (a && a.action), { w: 520, h: 200, days: 190, labels: true, call: open }) : ladder(t, lv, lv.action || (a && a.action))) : ''}
       ${taBlock(t, true)}
       ${calls.map(c => `<p class="db-call">Call opened ${fmtDate(c.opened)} at ${num(c.refAdj || c.refPrice)}${c.refAdj ? '<sup title="adjusted for a share split">s</sup>' : ''} ${esc(c.currency || '')}${c.closed ? `, closed ${fmtDate(c.closed.date)} at ${num(c.closed.price)}` : `, now ${num(c.lastPrice)}`} · ${pct(c.ret)} vs ${esc(K.bench)} ${pct(c.benchRet)}</p>`).join('')}
@@ -3085,7 +3481,7 @@
   function closeDrawer(silent) {
     $('#drawer').hidden = true; $('#backdrop').hidden = true;
     document.body.style.overflow = '';
-    if (!silent && location.hash.startsWith('#c/')) history.replaceState(null, '', '#' + view);
+    if (!silent && location.hash.startsWith('#c/')) history.replaceState(null, '', returnHash || '#' + view);
   }
 
   // ---------- routing ----------
@@ -3103,6 +3499,11 @@
     view = v; document.body.dataset.view = v;
     DESK_VIEWS.concat(GUIDE_VIEWS).forEach(id => { $('#view-' + id).hidden = id !== v; });
     const guide = GUIDE_VIEWS.includes(v);
+    if (HAS_DESK && K.issue) {
+      const [,section,date] = location.hash.split('/');
+      const context = v === 'week' && (section === 'weekly' ? date || K.issueHistory?.filter(x => x.kind === 'weekly').at(-1)?.date : section === 'issue' && date);
+      $('.tabs a[data-view="workings"]').href = context && K.issueHistory?.some(x => x.date === context) ? '#workings/' + context : '#workings';
+    }
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.view === v || (guide && a.dataset.view === 'map')));
     $('#guide-nav').hidden = !guide;
     document.querySelectorAll('#guide-nav a').forEach(a => a.classList.toggle('on', a.dataset.view === v));
@@ -3112,6 +3513,7 @@
   }
   function render() {
     const q = $('#q').value.trim();
+    if (view !== 'week') pathObserver?.disconnect();
     if (view === 'week') HAS_DESK ? renderWeekD() : renderPubWeekD();
     else if (view === 'record') HAS_DESK ? renderRecord() : renderPubRecord();
     else if (view === 'signals') renderSignals();
@@ -3122,11 +3524,25 @@
     railToc(); onScrollProgress(); renderTool();
     if (view === 'map' && pendingLayer) { const id = pendingLayer; pendingLayer = ''; setTimeout(() => toLayer(id), 0); }
   }
-  let pendingNarr = '';
+  let pendingNarr = '', returnHash = '';
   function route() {
     const h = location.hash.replace(/^#/, '');
     if (h.startsWith('c/')) { if ($('#view-' + view).hidden) showView(view); openCompany(decodeURIComponent(h.slice(2))); return; }
     closeDrawer(true);
+    returnHash = location.hash;
+    if (HAS_DESK && K.issue && (h.startsWith('week/') || h === 'week')) {
+      issueView = true;
+      showView('week');
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (HAS_DESK && h.startsWith('workings/')) { showView('workings'); window.scrollTo(0, 0); return; }
+    if (HAS_DESK && h === 'signals/hunter') {
+      hunterFilter = 'all';
+      showView('signals');
+      $('#sg-hunter')?.scrollIntoView({block:'start'});
+      return;
+    }
     if (h.startsWith('n/')) { pendingNarr = decodeURIComponent(h.slice(2)); showView('narratives'); pendingNarr = ''; const el = $('#narr-' + CSS.escape(h.slice(2))); if (el) el.scrollIntoView({ block: 'start' }); return; }
     if (h.startsWith('timeline')) { tlNarr = h.includes('/') ? decodeURIComponent(h.split('/')[1]) : ''; showView('timeline'); return; }
     if (h === 'narratives') { showView('narratives'); return; }
@@ -3147,6 +3563,16 @@
   }
   // ---------- events ----------
   document.addEventListener('click', e => {
+    const read = e.target.closest('#desk-reader [data-path]');
+    if (read) {
+      const focus = read.dataset.path;
+      location.hash = focus;
+      requestAnimationFrame(() => {
+        const target = [...document.querySelectorAll('#desk-reader [data-path]')].find(n => n.dataset.path === focus && n.offsetWidth);
+        target?.focus({preventScroll:true});
+      });
+      return;
+    }
     const nc = e.target.closest('[data-narr]');
     if (nc) { const el = document.getElementById('narr-' + nc.dataset.narr); if (el) { el.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
     const dd = e.target.closest('[data-dev]');
@@ -3211,6 +3637,7 @@
 
   // ---------- the shell: rail (pages, issue index, the chain), command bar, keys, progress ----------
   function issueTickers() {
+    if (HAS_DESK && K.issue) return K.issue.ideas.map(i => i.ticker);
     if (HAS_DESK) { const m = K.memos[0]; return m.accumulate.filter(a => a.action !== 'track').map(a => a.ticker); }
     if (HAS_PUB) return P.issues[0].board.map(b => b.ticker);
     return [];
@@ -3274,6 +3701,12 @@
     const it = [];
     [['week', 'This week'], ['record', 'The record'], ['signals', 'Signals'], ['workings', 'Workings'], ['map', 'Guide: the map'], ['narratives', 'Guide: storylines'], ['timeline', 'Guide: timeline']]
       .filter(([v]) => canShow(v)).forEach(([v, l]) => it.push({ label: l, kind: 'Page', key: l.toLowerCase(), go: () => { location.hash = v; } }));
+    if (HAS_DESK && K.issue) {
+      [['analysts','Daily analyst updates'], ['weekly','Weekly review'], ['ideas','Trade ideas'], ['robotics','Robotics demand'], ['alerts','Telegram alert history']].forEach(([page,label]) =>
+        it.push({label,kind:'Page',key:label.toLowerCase(),go:() => { location.hash = 'week/' + page; }}));
+      (K.issueHistory || []).slice().reverse().forEach(x => it.push({label:fmtDate(x.date),sub:x.headline,kind:'Issue',
+        key:('issue '+x.kind+' '+x.date+' '+fmtDate(x.date)).toLowerCase(),go:() => { location.hash = 'week/issue/' + x.date; }}));
+    }
     if (HAS_PUB) P.issues.forEach((x, i) => it.push({ label: `Weekly note, ${fmtDate(x.date)}`, sub: x.headline || '', kind: 'Issue', key: ('note issue week ' + x.date + ' ' + fmtDate(x.date) + ' ' + (x.headline || '')).toLowerCase(), go: () => { pubIdx = i; if (view === 'week') { render(); railToc(); window.scrollTo(0, 0); } else location.hash = 'week'; } }));
     D.companies.forEach(c => it.push({ label: c.listed === false ? c.name : `${c.ticker} · ${c.name}`, sub: (byLayer[c.layer] || {}).name, kind: 'Company', key: (c.ticker + ' ' + c.name).toLowerCase(), tk: c.ticker.toLowerCase(), nm: c.name.toLowerCase(), go: () => { location.hash = 'c/' + encodeURIComponent(c.ticker); } }));
     D.narratives.forEach(nr => it.push({ label: nr.title, sub: nr.status, kind: 'Storyline', key: (nr.title + ' ' + nr.summary).toLowerCase(), go: () => { location.hash = 'n/' + encodeURIComponent(nr.id); } }));

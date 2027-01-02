@@ -66,14 +66,20 @@ def settled_zone(price, lv, prev):
     raw = zone_of(price, lv)
     if prev not in ORDER or raw == prev:
         return raw
+    up = ORDER.index(raw) > ORDER.index(prev)
+    line = boundary(lv, prev, up)
+    # A removed add/trim level no longer keeps the previous zone active.
+    return raw if line is None or (price > line if up else price < line) else prev
+
+
+def boundary(lv, prev, up):
+    """The actual buffered boundary for leaving a zone, before display rounding."""
     top = lv.get("stopAbove") or lv["buyBelow"]
-    bounds = [lv["addBelow"] if lv.get("addBelow") is not None else float("-inf"), lv["buyBelow"], top,
-              lv["trimAbove"] if lv.get("trimAbove") is not None else float("inf")]
-    i = ORDER.index(prev)
-    buf = max(BUFFER, 0.25 * (lv.get("swing") or 0))      # a quarter of a typical day's range
-    if ORDER.index(raw) > i:                        # moving up, out of prev
-        return raw if price > bounds[i] * (1 + buf) else prev
-    return raw if price < bounds[i - 1] * (1 - buf) else prev    # moving down
+    bounds = [lv.get("addBelow"), lv["buyBelow"], top, lv.get("trimAbove")]
+    i = ORDER.index(prev) if up else ORDER.index(prev) - 1
+    level = bounds[i] if 0 <= i < len(bounds) else None
+    buf = max(BUFFER, 0.25 * (lv.get("swing") or 0))
+    return level * (1 + buf if up else 1 - buf) if level is not None else None
 
 
 def message(lv, zone, price):
@@ -120,7 +126,9 @@ def check(snapshot, state, levels, frozen=None):
         if not same:
             continue                      # new levels: record the starting zone silently
         if prev["zone"] != z and not (t in frozen and z in ("add", "buy")):
-            out.append({"ticker": t, "name": lv["name"], "from": prev["zone"], "to": z, "price": price,
+            up = ORDER.index(z) > ORDER.index(prev["zone"])
+            out.append({"line": boundary(lv, prev["zone"], up), "above": up, "limit": lv["buyBelow"],
+                        "quoteAt": snapshot.get("asOf"), "ticker": t, "name": lv["name"], "from": prev["zone"], "to": z, "price": price,
                         "currency": lv["currency"], "at": now_iso(), "text": message(lv, z, price)})
     for t in list(zones):
         if t not in levels:
@@ -145,6 +153,7 @@ def pending_notices(state):
 
 
 def run(tg=None, state=None, save_state=False, dry=False):
+    import reading
     from prices import save_latest, snapshot as fetch
     levels = load_json(LEVELS, {}).get("levels", {})
     if not levels:
@@ -171,9 +180,20 @@ def run(tg=None, state=None, save_state=False, dry=False):
         log = load_json(ALERT_LOG, [])
         log.extend(real)
         save_json(ALERT_LOG, log[-500:])
-        if tg and state.get("chatId"):
-            tg.send(state["chatId"], "DESK PRICE ALERT\n" + "\n\n".join("• " + a["text"] for a in real) +
-                    "\n\nResearch support, not advice.")
+        send_status = "not sent"
+        try:
+            if tg and state.get("chatId"):
+                send_status = "failed"
+                tg.send(state["chatId"], "DESK PRICE ALERT\n" + "\n\n".join("• " + a["text"] for a in real) +
+                        "\n\nResearch support, not advice.")
+                send_status = "accepted"
+        finally:
+            for a in real:
+                a["telegram"] = send_status
+            save_json(ALERT_LOG, log[-500:])
+            reading.refresh(state, snap, levels)
+    else:
+        reading.refresh(state, snap, levels)
     for a in alerts:
         print("alert:", a.get("text") or a.get("error"))
     if own_state or save_state:

@@ -56,6 +56,10 @@ def main():
                 routine, reason, time.strftime("%d %b %H:%M"), routine))
         subprocess.call([sys.executable, str(ROOT / "desk" / "send.py"), f.name], env=env)
         os.unlink(f.name)
+    if rc == 0 and routine == "daily-check":
+        # The dated note is written after the build, including on quiet days.
+        import reading
+        reading.refresh()
     return rc
 
 
